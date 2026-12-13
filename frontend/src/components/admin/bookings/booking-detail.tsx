@@ -306,7 +306,7 @@ function DriverSelect({ bk, value, onChange }: { bk: AdminBooking; value: string
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={t.bookings.chooseDriver}
-      options={drivers.map((d): [string, string] => [String(d.id), `${d.name || d.phone}${d.available === false ? ` (${t.bookings.busy})` : ""}`])}
+      options={drivers.map((d): [string, string] => [String(d.id), `${d.name || d.phone}${d.on_leave ? ` (${t.bookings.onLeave})` : d.available === false ? ` (${t.bookings.busy})` : ""}`])}
     />
   );
 }

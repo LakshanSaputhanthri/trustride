@@ -482,7 +482,7 @@ class TestStaffFlow:
         res = owner.post(f"{ADMIN}{b2.pk}/approve/", {"driver": driver.pk}, format="json")
         assert res.status_code == 400 and "driver" in res.data
         drivers = owner.get("/api/bookings/drivers/", {"from": iso(at(4)), "to": iso(at(5))}).data
-        assert drivers == [{"id": driver.pk, "name": "Saman Driver", "phone": driver.phone, "available": False}]
+        assert drivers == [{"id": driver.pk, "name": "Saman Driver", "phone": driver.phone, "available": False, "on_leave": False}]
 
     def test_customer_sees_driver_after_confirmation(self, cust, owner, vehicle, bs, driver):
         b = confirmed_driver_booking(cust, owner, vehicle)

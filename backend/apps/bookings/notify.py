@@ -208,3 +208,62 @@ def trip_completed(booking):
         lambda: _("[%(company)s] Booking %(ref)s completed") % {"company": company, "ref": booking.reference},
         lambda: _("Thank you for travelling with us.") + "\n\n" + _summary(booking),
     )
+
+
+# --- Drivers ----------------------------------------------------------------------
+# Drivers get an in-app notice (driver portal) and an SMS, in their own language.
+
+
+def _to_driver(booking, driver, kind, level, render, sms_text):
+    company = booking.company
+
+    def send():
+        notify(
+            company,
+            [driver],
+            kind=kind,
+            level=level,
+            render=render,
+            link=f"/trips/{booking.reference}",
+            data={"booking_id": booking.pk, "reference": booking.reference},
+            email=False,
+        )
+        with translation.override(driver.preferred_language):
+            text = sms_text()
+        send_sms_task.delay(driver.phone, text)
+
+    transaction.on_commit(send)
+
+
+def driver_assigned(booking, driver):
+    vehicle = booking.vehicle
+    params = lambda: {  # noqa: E731 - evaluated in the driver's language
+        "company": booking.company.name,
+        "ref": booking.reference,
+        "when": _when(booking.start_at),
+        "reg": vehicle.registration_no,
+        "place": booking.pickup_location or "-",
+    }
+    _to_driver(
+        booking,
+        driver,
+        "trip_assigned",
+        Notification.Level.INFO,
+        lambda: (
+            _("New trip %(ref)s on %(when)s") % params(),
+            _("Vehicle %(reg)s. Pickup: %(place)s.") % params(),
+        ),
+        lambda: _("%(company)s: new trip %(ref)s on %(when)s, vehicle %(reg)s, pickup %(place)s.") % params(),
+    )
+
+
+def driver_removed(booking, driver):
+    params = lambda: {"company": booking.company.name, "ref": booking.reference, "when": _when(booking.start_at)}  # noqa: E731
+    _to_driver(
+        booking,
+        driver,
+        "trip_removed",
+        Notification.Level.WARNING,
+        lambda: (_("Trip %(ref)s removed") % params(), _("You are no longer assigned to the trip on %(when)s.") % params()),
+        lambda: _("%(company)s: you are no longer assigned to trip %(ref)s on %(when)s.") % params(),
+    )

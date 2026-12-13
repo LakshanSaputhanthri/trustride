@@ -454,20 +454,36 @@ def record_payment(booking: Booking, *, kind: str, method: str, amount_cents: in
 
 
 def _validate_driver(booking: Booking, driver):
+    from apps.drivers.models import DriverProfile
+    from apps.drivers.services import leaves_overlapping
+
     ok = Membership.objects.filter(
         company=booking.company, user=driver, role=Membership.Role.DRIVER, is_active=True
     ).exists()
     if not ok:
         raise ValidationError({"driver": _("Choose an active driver of this company.")})
+    # Lock the driver so leave can't be added between this check and the save.
+    type(driver).objects.select_for_update().filter(pk=driver.pk).first()
+    if leaves_overlapping(booking.company, driver, booking.start_at, booking.end_at).exists():
+        raise ValidationError({"driver": _("This driver is on leave during this trip.")})
+    profile = DriverProfile.objects.for_company(booking.company).filter(user=driver).first()
+    if profile and profile.licence_expires_on and profile.licence_expires_on < timezone.localtime(booking.end_at).date():
+        raise ValidationError({"driver": _("This driver's licence expires before the trip ends.")})
 
 
 def _save_with_driver(booking: Booking, driver):
+    previous = booking.driver if booking.driver_id and booking.driver_id != driver.pk else None
+    unchanged = booking.driver_id == driver.pk
     booking.driver = driver
     try:
         with transaction.atomic():
             booking.save()
     except IntegrityError as exc:
         raise ValidationError({"driver": _("This driver already has a trip at this time.")}) from exc
+    if not unchanged:
+        notify.driver_assigned(booking, driver)
+    if previous is not None:
+        notify.driver_removed(booking, previous)
 
 
 @transaction.atomic
@@ -577,6 +593,8 @@ def cancel(booking: Booking, *, user, reason: str = "", by_customer: bool) -> Bo
     booking.cancel_reason = reason
     booking.save()
     notify.booking_cancelled(booking, by_customer)
+    if booking.driver_id:
+        notify.driver_removed(booking, booking.driver)
     return booking
 
 

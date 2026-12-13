@@ -8,8 +8,8 @@ import { bff, bffLink } from "@/lib/bff";
 import { getDictionary, type Dictionary } from "@/lib/i18n";
 import { setStored, useStored } from "@/lib/session";
 
-const COMPANY_KEY = "admin.company";
-const OFFICE_ROLES = new Set(["owner", "manager", "staff"]);
+export const OFFICE_ROLES = ["owner", "manager", "staff"];
+export const DRIVER_ROLES = ["driver"];
 
 type RequestOptions = Omit<Parameters<typeof bff>[1] & object, "tenant" | "locale">;
 type AuthState = { status: "loading" } | { status: "anonymous" } | { status: "ok"; me: Me };
@@ -38,11 +38,21 @@ export function useAdmin() {
   return ctx;
 }
 
-export function AdminProvider({ children }: { children: React.ReactNode }) {
+/** Session and company context for a portal. `roles` decides which of the user's
+ * memberships count (office roles for the admin portal, driver for the driver portal). */
+export function AdminProvider({
+  children,
+  roles = OFFICE_ROLES,
+  storageKey = "admin.company",
+}: {
+  children: React.ReactNode;
+  roles?: string[];
+  storageKey?: string;
+}) {
   const { lang = "en" } = useParams<{ lang: string }>();
   const t = getDictionary(lang);
   const [auth, setAuth] = useState<AuthState>({ status: "loading" });
-  const selectedSlug = useStored(COMPANY_KEY);
+  const selectedSlug = useStored(storageKey);
 
   // Who is logged in? (The session itself is an httpOnly cookie.)
   useEffect(() => {
@@ -57,16 +67,17 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const me = auth.status === "ok" ? auth.me : null;
-  const memberships = useMemo(() => (me?.memberships ?? []).filter((m) => OFFICE_ROLES.has(m.role)), [me]);
+  const roleKey = roles.join(",");
+  const memberships = useMemo(() => (me?.memberships ?? []).filter((m) => roleKey.split(",").includes(m.role)), [me, roleKey]);
   const company =
     memberships.find((m) => m.company_slug === selectedSlug) ?? (memberships.length === 1 ? memberships[0] : null);
   const tenant = company?.company_slug ?? null;
 
   const logout = useCallback(async () => {
     await bff("/auth/logout/", { method: "POST" }).catch(() => {});
-    setStored(COMPANY_KEY, null);
+    setStored(storageKey, null);
     setAuth({ status: "anonymous" });
-  }, []);
+  }, [storageKey]);
 
   const request = useCallback(
     async <T,>(path: string, opts: RequestOptions = {}): Promise<T> => {
@@ -89,7 +100,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     company,
     isAdmin: company?.role === "owner" || company?.role === "manager",
     onLoggedIn: (user: Me) => setAuth({ status: "ok", me: user }),
-    selectCompany: (slug) => setStored(COMPANY_KEY, slug),
+    selectCompany: (slug) => setStored(storageKey, slug),
     logout,
     request,
     // Private files are served through /bff, which adds the auth cookie.

@@ -389,8 +389,11 @@ class DriversView(APIView):
         members = Membership.objects.filter(
             company=company, role=Membership.Role.DRIVER, is_active=True
         ).select_related("user")
-        busy = set()
+        busy, on_leave = set(), set()
         if start and end:
+            from apps.drivers.services import drivers_on_leave
+
+            on_leave = drivers_on_leave(company, start, end)
             qs = Booking.objects.for_company(company).filter(
                 blocks_vehicle=True, driver__isnull=False, start_at__lt=end, end_at__gt=start
             )
@@ -399,7 +402,13 @@ class DriversView(APIView):
             busy = set(qs.values_list("driver_id", flat=True))
         return Response(
             [
-                {"id": m.user_id, "name": m.user.full_name or m.user.phone, "phone": m.user.phone, "available": m.user_id not in busy}
+                {
+                    "id": m.user_id,
+                    "name": m.user.full_name or m.user.phone,
+                    "phone": m.user.phone,
+                    "available": m.user_id not in busy and m.user_id not in on_leave,
+                    "on_leave": m.user_id in on_leave,
+                }
                 for m in members
             ]
         )

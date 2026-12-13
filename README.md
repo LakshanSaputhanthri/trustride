@@ -111,6 +111,13 @@ cd frontend && pnpm lint && pnpm build
 - Unknown or suspended company subdomains get an HTTP 404 from `src/proxy.ts`
   (company lookups are cached for 60 s).
 
+## Drivers and the driver portal
+
+- **Office** (`admin.<domain>/<lang>/drivers`): add a driver by mobile number and name. The person is found or created by phone and given the `driver` role. The office records licence details and a private licence copy, adds leave, and sees each driver's trips. Owners and managers can edit; staff can view.
+- **Driver portal** (`driver.<domain>`, phone OTP login, built for phones): upcoming and finished trips, the customer's phone during the trip, **start trip** (odometer reading, allowed from 12 hours before pickup), **finish trip** (odometer), **record cash collected** (balance only), own leave days, and licence status.
+- **Rules:** a driver can't be assigned a trip on a leave day or after their licence expires, and leave can't be added over an assigned trip. Licence expiry alerts go to owners, managers and the driver through the daily fleet-alert task.
+- **Notifications:** drivers get an in-app notice and an SMS, in their own language, when a trip is assigned, moved to another driver or cancelled. No Firebase or push service is needed. Browser push (web push with VAPID keys, no Firebase account) can be added later.
+
 ## Translations
 - Frontend text: `frontend/src/lib/i18n/dictionaries/{en,si}.ts`
 - Backend text (SMS, emails, API errors): `backend/locale/si/LC_MESSAGES/django.po`, then

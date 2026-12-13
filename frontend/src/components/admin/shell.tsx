@@ -17,19 +17,32 @@ import { Badge, Button, Loading } from "./ui";
 export function AdminApp({ children }: { children: React.ReactNode }) {
   return (
     <AdminProvider>
-      <Gate>{children}</Gate>
+      <Gate loginTitle={(t) => t.admin.loginTitle} shell={Shell}>
+        {children}
+      </Gate>
     </AdminProvider>
   );
 }
 
-function Gate({ children }: { children: React.ReactNode }) {
+/** Login → company choice → the portal's shell. Shared by the admin and driver portals. */
+export function Gate({
+  children,
+  loginTitle,
+  noAccess = (t) => t.admin.noCompany,
+  shell: PortalShell,
+}: {
+  children: React.ReactNode;
+  loginTitle: (t: ReturnType<typeof useAdmin>["t"]) => string;
+  noAccess?: (t: ReturnType<typeof useAdmin>["t"]) => string;
+  shell: React.ComponentType<{ children: React.ReactNode }>;
+}) {
   const { auth, memberships, company, t, lang, logout, onLoggedIn } = useAdmin();
   if (auth.status === "loading") return <Loading />;
 
   if (auth.status === "anonymous") {
     return (
       <Centered lang={lang}>
-        <h1 className="text-2xl font-semibold">{t.admin.loginTitle}</h1>
+        <h1 className="text-2xl font-semibold">{loginTitle(t)}</h1>
         <OtpLoginForm t={t.auth} locale={lang} portal="staff" onSuccess={onLoggedIn} />
       </Centered>
     );
@@ -37,7 +50,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   if (memberships.length === 0) {
     return (
       <Centered lang={lang}>
-        <p className="text-zinc-600">{t.admin.noCompany}</p>
+        <p className="text-zinc-600">{noAccess(t)}</p>
         <Button tone="secondary" onClick={() => void logout()}>
           {t.common.logout}
         </Button>
@@ -45,7 +58,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     );
   }
   if (!company) return <CompanyPicker />;
-  return <Shell>{children}</Shell>;
+  return <PortalShell>{children}</PortalShell>;
 }
 
 function Centered({ children, lang }: { children: React.ReactNode; lang: string }) {
@@ -86,6 +99,7 @@ const NAV = [
   { path: "", key: "dashboard" },
   { path: "/bookings", key: "bookings" },
   { path: "/fleet/vehicles", key: "vehicles" },
+  { path: "/drivers", key: "drivers" },
   { path: "/fleet/documents", key: "documents" },
   { path: "/fleet/partners", key: "partners" },
   { path: "/settings/bookings", key: "bookingSettings" },
@@ -148,7 +162,7 @@ type NotificationItem = {
   created_at: string;
 };
 
-function NotificationBell() {
+export function NotificationBell() {
   const { t, request, href, lang } = useAdmin();
   const [open, setOpen] = useState(false);
   const count = useResource<{ count: number }>("/notifications/unread_count/");

@@ -81,4 +81,4 @@ export type AdminBookingRow = Pick<
   | "source"
 > & { customer: { name: string; phone: string } };
 
-export type DriverOption = { id: number; name: string; phone: string; available: boolean | null };
+export type DriverOption = { id: number; name: string; phone: string; available: boolean | null; on_leave?: boolean };
