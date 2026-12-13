@@ -27,3 +27,29 @@ export function formatDate(iso: string | null | undefined, locale = "en"): strin
     year: "numeric",
   });
 }
+
+export const COMPANY_TZ = "Asia/Colombo";
+
+/** Date + time shown in Sri Lanka time, whatever the browser's time zone. */
+export function formatDateTime(iso: string | null | undefined, locale = "en"): string {
+  if (!iso) return "-";
+  return new Date(iso).toLocaleString(locale === "si" ? "si-LK" : "en-GB", {
+    timeZone: COMPANY_TZ,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** A <input type="datetime-local"> value is Sri Lanka time; send it with the +05:30 offset. */
+export function localInputToIso(value: string): string {
+  return value ? `${value.length === 16 ? `${value}:00` : value}+05:30` : "";
+}
+
+/** ISO → value for <input type="datetime-local">, in Sri Lanka time. */
+export function isoToLocalInput(iso: string): string {
+  const d = new Date(new Date(iso).getTime() + 5.5 * 3600 * 1000);
+  return d.toISOString().slice(0, 16);
+}

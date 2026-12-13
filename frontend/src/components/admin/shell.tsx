@@ -11,7 +11,6 @@ import { useResource } from "@/lib/admin/use-resource";
 import type { Page } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { isLocale, type Locale } from "@/lib/i18n/config";
-import { useIsClient } from "@/lib/session";
 
 import { Badge, Button, Loading } from "./ui";
 
@@ -24,15 +23,14 @@ export function AdminApp({ children }: { children: React.ReactNode }) {
 }
 
 function Gate({ children }: { children: React.ReactNode }) {
-  const { auth, memberships, company, t, lang, logout } = useAdmin();
-  const isClient = useIsClient();
-  if (!isClient) return <Loading />;
+  const { auth, memberships, company, t, lang, logout, onLoggedIn } = useAdmin();
+  if (auth.status === "loading") return <Loading />;
 
-  if (!auth) {
+  if (auth.status === "anonymous") {
     return (
       <Centered lang={lang}>
         <h1 className="text-2xl font-semibold">{t.admin.loginTitle}</h1>
-        <OtpLoginForm t={t.auth} locale={lang} portal="staff" area="admin" onSuccess={() => {}} />
+        <OtpLoginForm t={t.auth} locale={lang} portal="staff" onSuccess={onLoggedIn} />
       </Centered>
     );
   }
@@ -40,7 +38,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     return (
       <Centered lang={lang}>
         <p className="text-zinc-600">{t.admin.noCompany}</p>
-        <Button tone="secondary" onClick={logout}>
+        <Button tone="secondary" onClick={() => void logout()}>
           {t.common.logout}
         </Button>
       </Centered>
@@ -86,13 +84,15 @@ function CompanyPicker() {
 
 const NAV = [
   { path: "", key: "dashboard" },
+  { path: "/bookings", key: "bookings" },
   { path: "/fleet/vehicles", key: "vehicles" },
   { path: "/fleet/documents", key: "documents" },
   { path: "/fleet/partners", key: "partners" },
+  { path: "/settings/bookings", key: "bookingSettings" },
 ] as const;
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const { t, lang, company, memberships, selectCompany, logout, auth, href } = useAdmin();
+  const { t, lang, company, memberships, selectCompany, logout, me, href } = useAdmin();
   const pathname = usePathname();
   // The visible URL is /<lang>/...; the internal one is /admin/<lang>/...
   const current = pathname.replace(/^\/admin/, "").replace(new RegExp(`^/${lang}`), "") || "";
@@ -125,8 +125,8 @@ function Shell({ children }: { children: React.ReactNode }) {
                 {t.admin.switchCompany}
               </Button>
             )}
-            <span className="hidden text-zinc-500 sm:inline">{auth?.user.full_name || auth?.user.phone}</span>
-            <Button tone="ghost" onClick={logout}>
+            <span className="hidden text-zinc-500 sm:inline">{me?.full_name || me?.phone}</span>
+            <Button tone="ghost" onClick={() => void logout()}>
               {t.common.logout}
             </Button>
           </div>

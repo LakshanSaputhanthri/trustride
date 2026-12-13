@@ -25,7 +25,7 @@ async function Content({ params }: { params: Promise<{ lang: string }> }) {
         <LanguageSwitcher current={lang} />
       </header>
       <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
-        <PortalLogin title={t.driver.loginTitle} t={t.auth} locale={lang} portal="staff" area="driver" />
+        <PortalLogin title={t.driver.loginTitle} t={t.auth} locale={lang} portal="staff" />
         <p className="text-sm text-zinc-500">{t.driver.welcome}</p>
       </main>
     </div>

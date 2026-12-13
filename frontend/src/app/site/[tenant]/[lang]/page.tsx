@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { Suspense } from "react";
 
+import { VehicleCard } from "@/components/site/vehicle-card";
 import { getDictionary } from "@/lib/i18n";
+import { getVehicles } from "@/lib/server/site";
 
 export default function SiteHome({ params }: PageProps<"/site/[tenant]/[lang]">) {
   return (
@@ -11,20 +12,27 @@ export default function SiteHome({ params }: PageProps<"/site/[tenant]/[lang]">)
   );
 }
 
-async function Home({ params }: { params: Promise<{ lang: string }> }) {
-  const { lang } = await params;
+async function Home({ params }: { params: Promise<{ tenant: string; lang: string }> }) {
+  const { tenant, lang } = await params;
   const t = getDictionary(lang);
+  const vehicles = await getVehicles(tenant);
   return (
-    <section className="flex flex-col items-center gap-6 text-center">
-      <h1 className="max-w-xl text-3xl font-semibold">{t.site.hero}</h1>
-      <div className="flex gap-3">
-        <span className="rounded-lg bg-zinc-900 px-5 py-2.5 font-medium text-white opacity-60">
-          {t.site.bookCta}
-        </span>
-        <Link href={`/${lang}/login`} className="rounded-lg border px-5 py-2.5 font-medium">
-          {t.common.login}
-        </Link>
-      </div>
-    </section>
+    <div className="flex w-full flex-col gap-10">
+      <section className="py-8 text-center">
+        <h1 className="mx-auto max-w-xl text-3xl font-semibold">{t.site.hero}</h1>
+      </section>
+      <section id="vehicles" className="flex flex-col gap-4">
+        <h2 className="text-xl font-semibold">{t.site.ourVehicles}</h2>
+        {vehicles.length === 0 ? (
+          <p className="text-zinc-500">{t.site.noVehicles}</p>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {vehicles.map((v) => (
+              <VehicleCard key={v.id} v={v} lang={lang} t={t} />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

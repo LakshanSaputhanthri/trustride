@@ -57,6 +57,37 @@ export type Me = {
   preferred_language: string;
   memberships: Membership[];
 };
-export type AuthResponse = { access: string; refresh: string; user: Me };
 
 export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] };
+
+export type PublicVehicle = {
+  id: number;
+  make: string;
+  model: string;
+  year: number | null;
+  category: string;
+  transmission: string;
+  fuel_type: string;
+  seats: number;
+  has_ac: boolean;
+  daily_rate_cents: number;
+  km_limit_per_day: number | null;
+  extra_km_rate_cents: number;
+  driver_option: "self_drive" | "optional" | "required";
+  driver_fee_per_day_cents: number;
+  deposit_cents: number;
+  description_en: string;
+  description_si: string;
+  photos: string[];
+};
+
+export type PublicBookingSettings = {
+  advance_percent: number;
+  min_advance_cents: number;
+  payment_hold_minutes: number;
+  bank_slip_hold_hours: number;
+  free_cancellation_hours: number;
+  min_lead_hours: number;
+  bank_transfer_details: string;
+  payhere_enabled: boolean;
+};

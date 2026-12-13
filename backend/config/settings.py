@@ -36,6 +36,8 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.notifications",
     "apps.fleet",
+    "apps.bookings",
+    "apps.payments",
 ]
 
 MIDDLEWARE = [
@@ -127,6 +129,9 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
     "DEFAULT_THROTTLE_RATES": {"otp_request": "5/hour", "otp_verify": "20/hour"},
+    # How many proxies (load balancer, the Next.js /bff bridge) sit in front of Django
+    # and append to X-Forwarded-For. Throttles key on the client address they report.
+    "NUM_PROXIES": env.int("NUM_PROXIES", default=1),
 }
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
@@ -167,12 +172,26 @@ DOCUMENT_ALERT_DAYS = [30, 14, 7, 1]
 SERVICE_DUE_SOON_KM = 500
 SERVICE_DUE_SOON_DAYS = 14
 
+# --- Public URLs (used in emails, SMS and payment-gateway callbacks) ---
+# Company websites: SITE_URL_TEMPLATE.format(slug="abc") -> http://abc.localhost:3000
+SITE_URL_TEMPLATE = env("SITE_URL_TEMPLATE", default="http://{slug}.localhost:3000")
+# Where payment gateways can reach this API (must be public for PayHere notifications).
+API_PUBLIC_URL = env("API_PUBLIC_URL", default="http://localhost:8000")
+
 # --- Celery ---
 CELERY_BROKER_URL = env("REDIS_URL", default="redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
 CELERY_BEAT_SCHEDULE = {
+    "booking-holds": {
+        "task": "apps.bookings.tasks.release_expired_holds",
+        "schedule": 300,  # every 5 minutes
+    },
+    "booking-drafts-daily": {
+        "task": "apps.bookings.tasks.expire_old_drafts",
+        "schedule": crontab(hour=2, minute=0),
+    },
     "fleet-alerts-daily": {
         "task": "apps.fleet.tasks.send_fleet_alerts",
         "schedule": crontab(hour=7, minute=0),  # 7am Colombo time

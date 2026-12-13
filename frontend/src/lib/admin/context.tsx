@@ -1,29 +1,32 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { createContext, useCallback, useContext, useMemo, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { api, ApiError, type AuthResponse, type Membership } from "@/lib/api";
+import { ApiError, type Me, type Membership } from "@/lib/api";
+import { bff, bffLink } from "@/lib/bff";
 import { getDictionary, type Dictionary } from "@/lib/i18n";
-import { clearSession, parseSession, saveSession, setStored, useStored } from "@/lib/session";
+import { setStored, useStored } from "@/lib/session";
 
-const AREA = "admin";
 const COMPANY_KEY = "admin.company";
 const OFFICE_ROLES = new Set(["owner", "manager", "staff"]);
 
-type RequestOptions = Omit<Parameters<typeof api>[1] & object, "token" | "tenant" | "locale">;
+type RequestOptions = Omit<Parameters<typeof bff>[1] & object, "tenant" | "locale">;
+type AuthState = { status: "loading" } | { status: "anonymous" } | { status: "ok"; me: Me };
 
 type AdminContextValue = {
   lang: string;
   t: Dictionary;
-  auth: AuthResponse | null;
+  auth: AuthState;
+  me: Me | null;
   memberships: Membership[];
   company: Membership | null;
   isAdmin: boolean;
+  onLoggedIn: (me: Me) => void;
   selectCompany: (slug: string | null) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   request: <T>(path: string, opts?: RequestOptions) => Promise<T>;
-  openFile: (url: string) => Promise<void>;
+  openFile: (apiUrl: string) => void;
   href: (path: string) => string;
 };
 
@@ -38,99 +41,59 @@ export function useAdmin() {
 export function AdminProvider({ children }: { children: React.ReactNode }) {
   const { lang = "en" } = useParams<{ lang: string }>();
   const t = getDictionary(lang);
-  const rawSession = useStored(`session.${AREA}`);
-  const auth = useMemo(() => parseSession(rawSession), [rawSession]);
+  const [auth, setAuth] = useState<AuthState>({ status: "loading" });
   const selectedSlug = useStored(COMPANY_KEY);
-  const refreshing = useRef<Promise<string> | null>(null);
 
-  const memberships = useMemo(
-    () => (auth?.user.memberships ?? []).filter((m) => OFFICE_ROLES.has(m.role)),
-    [auth],
-  );
-  const company =
-    memberships.find((m) => m.company_slug === selectedSlug) ??
-    (memberships.length === 1 ? memberships[0] : null);
-
-  const logout = useCallback(() => {
-    clearSession(AREA);
-    setStored(COMPANY_KEY, null);
+  // Who is logged in? (The session itself is an httpOnly cookie.)
+  useEffect(() => {
+    let cancelled = false;
+    bff<Me>("/auth/me/").then(
+      (me) => !cancelled && setAuth({ status: "ok", me }),
+      () => !cancelled && setAuth({ status: "anonymous" }),
+    );
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const selectCompany = useCallback((slug: string | null) => setStored(COMPANY_KEY, slug), []);
+  const me = auth.status === "ok" ? auth.me : null;
+  const memberships = useMemo(() => (me?.memberships ?? []).filter((m) => OFFICE_ROLES.has(m.role)), [me]);
+  const company =
+    memberships.find((m) => m.company_slug === selectedSlug) ?? (memberships.length === 1 ? memberships[0] : null);
+  const tenant = company?.company_slug ?? null;
 
-  /** Exchange the refresh token for a new access token (one refresh at a time). */
-  const refreshAccess = useCallback(async (): Promise<string> => {
-    if (!refreshing.current) {
-      const current = auth;
-      refreshing.current = (async () => {
-        if (!current) throw new ApiError(401, {});
-        const res = await api<{ access: string; refresh?: string }>("/auth/refresh/", {
-          body: { refresh: current.refresh },
-        });
-        saveSession(AREA, { ...current, access: res.access, refresh: res.refresh ?? current.refresh });
-        return res.access;
-      })().finally(() => {
-        refreshing.current = null;
-      });
-    }
-    return refreshing.current;
-  }, [auth]);
+  const logout = useCallback(async () => {
+    await bff("/auth/logout/", { method: "POST" }).catch(() => {});
+    setStored(COMPANY_KEY, null);
+    setAuth({ status: "anonymous" });
+  }, []);
 
   const request = useCallback(
     async <T,>(path: string, opts: RequestOptions = {}): Promise<T> => {
-      const base = { ...opts, tenant: company?.company_slug, locale: lang };
       try {
-        return await api<T>(path, { ...base, token: auth?.access });
+        return await bff<T>(path, { ...opts, tenant, locale: lang });
       } catch (err) {
-        if (!(err instanceof ApiError) || err.status !== 401 || !auth) throw err;
-        let token: string;
-        try {
-          token = await refreshAccess();
-        } catch {
-          logout();
-          throw err;
-        }
-        return api<T>(path, { ...base, token });
+        if (err instanceof ApiError && err.status === 401) setAuth({ status: "anonymous" });
+        throw err;
       }
     },
-    [auth, company?.company_slug, lang, refreshAccess, logout],
-  );
-
-  /** Private files need the auth header, so fetch them and open as a blob. */
-  const openFile = useCallback(
-    async (url: string) => {
-      const win = window.open("", "_blank");
-      const go = (token?: string) =>
-        fetch(url, {
-          headers: {
-            Authorization: `Bearer ${token ?? auth?.access}`,
-            "X-Tenant": company?.company_slug ?? "",
-          },
-        });
-      let res = await go();
-      if (res.status === 401) res = await go(await refreshAccess());
-      if (!res.ok) {
-        win?.close();
-        throw new ApiError(res.status, {});
-      }
-      const blobUrl = URL.createObjectURL(await res.blob());
-      if (win) win.location.href = blobUrl;
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    },
-    [auth?.access, company?.company_slug, refreshAccess],
+    [tenant, lang],
   );
 
   const value: AdminContextValue = {
     lang,
     t,
     auth,
+    me,
     memberships,
     company,
     isAdmin: company?.role === "owner" || company?.role === "manager",
-    selectCompany,
+    onLoggedIn: (user: Me) => setAuth({ status: "ok", me: user }),
+    selectCompany: (slug) => setStored(COMPANY_KEY, slug),
     logout,
     request,
-    openFile,
+    // Private files are served through /bff, which adds the auth cookie.
+    openFile: (apiUrl: string) => window.open(bffLink(apiUrl, tenant), "_blank", "noopener"),
     href: (path: string) => `/${lang}${path}`,
   };
 

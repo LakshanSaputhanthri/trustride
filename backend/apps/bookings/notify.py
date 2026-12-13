@@ -1,0 +1,210 @@
+"""Messages about bookings. Customer messages go by SMS (always) and email (when we
+have an address), in the customer's language. Staff get in-app notifications plus
+email via the notifications app. Everything is sent after the transaction commits."""
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone, translation
+from django.utils.translation import gettext as _
+
+from apps.notifications.models import Notification
+from apps.notifications.services import company_admins, notify
+from apps.notifications.tasks import send_email_task, send_sms_task
+
+
+def _rs(cents: int) -> str:
+    return f"Rs {cents / 100:,.2f}"
+
+
+def _when(dt) -> str:
+    return timezone.localtime(dt).strftime("%d %b %Y %I:%M %p")
+
+
+def booking_url(booking, lang: str) -> str:
+    site = settings.SITE_URL_TEMPLATE.format(slug=booking.company.slug)
+    return f"{site}/{lang}/my/bookings/{booking.reference}"
+
+
+def _to_customer(booking, sms_text, email_subject=None, email_body=None):
+    """sms_text / email_* are callables run in the customer's language."""
+    user = booking.customer.user
+    lang = user.preferred_language
+    with translation.override(lang):
+        sms = sms_text()
+        subject = email_subject() if email_subject else None
+        body = email_body() if email_body else None
+    email = booking.customer.email or user.email
+
+    def send():
+        send_sms_task.delay(user.phone, sms)
+        if subject and email:
+            send_email_task.delay(email, subject, body)
+
+    transaction.on_commit(send)
+
+
+def _to_admins(booking, kind, level, render):
+    company = booking.company
+    transaction.on_commit(
+        lambda: notify(
+            company,
+            company_admins(company),
+            kind=kind,
+            level=level,
+            render=render,
+            link=f"/bookings/{booking.pk}",
+            data={"booking_id": booking.pk, "reference": booking.reference},
+            dedupe_key=f"booking:{booking.pk}:{kind}",
+        )
+    )
+
+
+def _summary(booking) -> str:
+    v = booking.vehicle
+    lines = [
+        _("Booking: %(ref)s") % {"ref": booking.reference},
+        _("Vehicle: %(make)s %(model)s") % {"make": v.make, "model": v.model},
+        _("Pickup: %(when)s") % {"when": _when(booking.start_at)},
+        _("Return: %(when)s") % {"when": _when(booking.end_at)},
+    ]
+    if booking.pickup_location:
+        lines.append(_("Pickup location: %(place)s") % {"place": booking.pickup_location})
+    if booking.with_driver:
+        lines.append(_("With driver"))
+        if booking.driver:
+            lines.append(
+                _("Driver: %(name)s (%(phone)s)")
+                % {"name": booking.driver.full_name or "-", "phone": booking.driver.phone}
+            )
+    lines += [
+        _("Total: %(amount)s") % {"amount": _rs(booking.grand_total_cents)},
+        _("Paid: %(amount)s") % {"amount": _rs(booking.paid_cents())},
+        _("Balance: %(amount)s") % {"amount": _rs(booking.balance_cents())},
+    ]
+    if booking.deposit_cents:
+        lines.append(
+            _("Refundable deposit due at pickup: %(amount)s") % {"amount": _rs(booking.deposit_cents)}
+        )
+    return "\n".join(lines)
+
+
+# --- Customer -------------------------------------------------------------------
+
+
+def booking_confirmed(booking):
+    company = booking.company.name
+    _to_customer(
+        booking,
+        lambda: _("%(company)s: booking %(ref)s is confirmed. Pickup %(when)s.")
+        % {"company": company, "ref": booking.reference, "when": _when(booking.start_at)},
+        lambda: _("[%(company)s] Booking %(ref)s confirmed") % {"company": company, "ref": booking.reference},
+        lambda: _("Your booking is confirmed.")
+        + "\n\n"
+        + _summary(booking)
+        + "\n\n"
+        + booking_url(booking, translation.get_language()),
+    )
+    _to_admins(
+        booking,
+        "booking_confirmed",
+        Notification.Level.INFO,
+        lambda: (
+            _("Booking confirmed: %(ref)s") % {"ref": booking.reference},
+            _summary(booking),
+        ),
+    )
+
+
+def advance_received_awaiting_approval(booking):
+    company = booking.company.name
+    _to_customer(
+        booking,
+        lambda: _(
+            "%(company)s: we received your advance for booking %(ref)s. We will confirm "
+            "your driver shortly."
+        )
+        % {"company": company, "ref": booking.reference},
+    )
+    _to_admins(
+        booking,
+        "booking_needs_approval",
+        Notification.Level.WARNING,
+        lambda: (
+            _("Driver booking to confirm: %(ref)s") % {"ref": booking.reference},
+            _("Assign a driver and confirm this booking.") + "\n\n" + _summary(booking),
+        ),
+    )
+
+
+def slip_received(booking):
+    _to_admins(
+        booking,
+        "bank_slip_received",
+        Notification.Level.WARNING,
+        lambda: (
+            _("Bank slip to check: %(ref)s") % {"ref": booking.reference},
+            _("Check the slip and approve or reject the payment."),
+        ),
+    )
+
+
+def slip_rejected(booking, reason: str):
+    company = booking.company.name
+    _to_customer(
+        booking,
+        lambda: _(
+            "%(company)s: the bank slip for booking %(ref)s was not accepted. %(reason)s "
+            "Please pay again to confirm your booking."
+        )
+        % {"company": company, "ref": booking.reference, "reason": reason},
+    )
+
+
+def booking_cancelled(booking, by_customer: bool):
+    company = booking.company.name
+
+    def sms():
+        text = _("%(company)s: booking %(ref)s has been cancelled.") % {
+            "company": company,
+            "ref": booking.reference,
+        }
+        if booking.refund_due_cents:
+            text += " " + _("Refund due: %(amount)s.") % {"amount": _rs(booking.refund_due_cents)}
+        return text
+
+    _to_customer(booking, sms)
+    if by_customer:
+        _to_admins(
+            booking,
+            "booking_cancelled",
+            Notification.Level.WARNING if booking.refund_due_cents else Notification.Level.INFO,
+            lambda: (
+                _("Customer cancelled: %(ref)s") % {"ref": booking.reference},
+                (_("Refund due: %(amount)s.") % {"amount": _rs(booking.refund_due_cents)})
+                if booking.refund_due_cents
+                else "",
+            ),
+        )
+
+
+def needs_attention(booking):
+    _to_admins(
+        booking,
+        "booking_attention",
+        Notification.Level.DANGER,
+        lambda: (
+            _("Booking needs attention: %(ref)s") % {"ref": booking.reference},
+            booking.attention_note,
+        ),
+    )
+
+
+def trip_completed(booking):
+    company = booking.company.name
+    _to_customer(
+        booking,
+        lambda: _("%(company)s: thank you! Booking %(ref)s is complete. Balance: %(amount)s.")
+        % {"company": company, "ref": booking.reference, "amount": _rs(booking.balance_cents())},
+        lambda: _("[%(company)s] Booking %(ref)s completed") % {"company": company, "ref": booking.reference},
+        lambda: _("Thank you for travelling with us.") + "\n\n" + _summary(booking),
+    )

@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import ADMIN_ROLES, OFFICE_ROLES, has_company_role
-from apps.core.views import TenantScopedViewSet, serve_private_file
+from apps.core.views import TenantScopedViewSet, as_drf_error, serve_private_file
 
 from .models import (
     OdometerReading,
@@ -35,10 +35,6 @@ from .serializers import (
     VehicleSerializer,
 )
 from .services import document_alerts, record_odometer, save_service_record, service_alerts
-
-
-def as_drf_error(exc: DjangoValidationError) -> ValidationError:
-    return ValidationError(exc.message_dict if hasattr(exc, "error_dict") else exc.messages)
 
 
 class VehicleViewSet(TenantScopedViewSet):

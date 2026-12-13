@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 15:25+0530\n"
+"POT-Creation-Date: 2026-12-13 15:52+0530\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -62,6 +62,275 @@ msgstr "මෙම දුරකථන අංකයට කාර්ය මණ්�
 
 msgid "Account disabled."
 msgstr "ගිණුම අක්‍රීය කර ඇත."
+
+msgid "Advance needed to confirm"
+msgstr "තහවුරු කිරීමට අවශ්‍ය අත්තිකාරම"
+
+msgid "How long the vehicle is held while the customer pays online"
+msgstr ""
+
+msgid "How long the vehicle is held while a bank slip is checked"
+msgstr ""
+
+msgid "Advance is refundable if cancelled this long before pickup"
+msgstr ""
+
+msgid "Earliest pickup, in hours from now, for website bookings"
+msgstr ""
+
+msgid "Account details shown to customers who pay by bank transfer"
+msgstr ""
+
+msgid "Draft"
+msgstr "කෙටුම්පත"
+
+msgid "Waiting for advance"
+msgstr "අත්තිකාරම බලාපොරොත්තුවෙන්"
+
+msgid "Checking payment"
+msgstr "ගෙවීම පරීක්ෂා කරමින්"
+
+msgid "Waiting for confirmation"
+msgstr "තහවුරු කිරීම බලාපොරොත්තුවෙන්"
+
+msgid "Confirmed"
+msgstr "තහවුරුයි"
+
+msgid "On trip"
+msgstr "ගමනේ"
+
+msgid "Completed"
+msgstr "අවසන්"
+
+msgid "Cancelled"
+msgstr "අවලංගුයි"
+
+msgid "Expired"
+msgstr "කල් ඉකුත්"
+
+msgid "Website"
+msgstr "වෙබ් අඩවිය"
+
+msgid "Office"
+msgstr "කාර්යාලය"
+
+msgid "Set when something needs staff action, e.g. paid after the hold expired"
+msgstr ""
+
+#, python-format
+msgid "Booking: %(ref)s"
+msgstr "වෙන්කිරීම: %(ref)s"
+
+#, python-format
+msgid "Vehicle: %(make)s %(model)s"
+msgstr "වාහනය: %(make)s %(model)s"
+
+#, python-format
+msgid "Pickup: %(when)s"
+msgstr "ලබාගැනීම: %(when)s"
+
+#, python-format
+msgid "Return: %(when)s"
+msgstr "ආපසු දීම: %(when)s"
+
+#, python-format
+msgid "Pickup location: %(place)s"
+msgstr "ලබාගන්නා ස්ථානය: %(place)s"
+
+msgid "With driver"
+msgstr "රියදුරු සමඟ"
+
+#, python-format
+msgid "Driver: %(name)s (%(phone)s)"
+msgstr "රියදුරු: %(name)s (%(phone)s)"
+
+#, python-format
+msgid "Total: %(amount)s"
+msgstr "මුළු මුදල: %(amount)s"
+
+#, python-format
+msgid "Paid: %(amount)s"
+msgstr "ගෙවූ මුදල: %(amount)s"
+
+#, python-format
+msgid "Balance: %(amount)s"
+msgstr "ඉතිරි මුදල: %(amount)s"
+
+#, python-format
+msgid "Refundable deposit due at pickup: %(amount)s"
+msgstr "ලබාගන්නා විට ගෙවිය යුතු ආපසු ගෙවන තැන්පතුව: %(amount)s"
+
+#, python-format
+msgid "%(company)s: booking %(ref)s is confirmed. Pickup %(when)s."
+msgstr "%(company)s: වෙන්කිරීම %(ref)s තහවුරුයි. ලබාගැනීම %(when)s."
+
+#, python-format
+msgid "[%(company)s] Booking %(ref)s confirmed"
+msgstr "[%(company)s] වෙන්කිරීම %(ref)s තහවුරුයි"
+
+msgid "Your booking is confirmed."
+msgstr "ඔබගේ වෙන්කිරීම තහවුරුයි."
+
+#, python-format
+msgid "Booking confirmed: %(ref)s"
+msgstr "වෙන්කිරීම තහවුරුයි: %(ref)s"
+
+#, python-format
+msgid ""
+"%(company)s: we received your advance for booking %(ref)s. We will confirm "
+"your driver shortly."
+msgstr "%(company)s: වෙන්කිරීම %(ref)s සඳහා ඔබගේ අත්තිකාරම ලැබුණි. ඔබගේ රියදුරු ඉක්මනින් තහවුරු කරන්නෙමු."
+
+#, python-format
+msgid "Driver booking to confirm: %(ref)s"
+msgstr "තහවුරු කළ යුතු රියදුරු සහිත වෙන්කිරීම: %(ref)s"
+
+msgid "Assign a driver and confirm this booking."
+msgstr "රියදුරෙකු පවරා මෙම වෙන්කිරීම තහවුරු කරන්න."
+
+#, python-format
+msgid "Bank slip to check: %(ref)s"
+msgstr "පරීක්ෂා කළ යුතු බැංකු පත්‍රිකාව: %(ref)s"
+
+msgid "Check the slip and approve or reject the payment."
+msgstr "පත්‍රිකාව පරීක්ෂා කර ගෙවීම අනුමත හෝ ප්‍රතික්ෂේප කරන්න."
+
+#, python-format
+msgid ""
+"%(company)s: the bank slip for booking %(ref)s was not accepted. %(reason)s "
+"Please pay again to confirm your booking."
+msgstr "%(company)s: වෙන්කිරීම %(ref)s සඳහා බැංකු පත්‍රිකාව පිළිගනු නොලැබීය. %(reason)s ඔබගේ වෙන්කිරීම තහවුරු කිරීමට නැවත ගෙවන්න."
+
+#, python-format
+msgid "%(company)s: booking %(ref)s has been cancelled."
+msgstr "%(company)s: වෙන්කිරීම %(ref)s අවලංගු කර ඇත."
+
+#, python-format
+msgid "Refund due: %(amount)s."
+msgstr "ආපසු ගෙවිය යුතු මුදල: %(amount)s."
+
+#, python-format
+msgid "Customer cancelled: %(ref)s"
+msgstr "පාරිභෝගිකයා අවලංගු කළා: %(ref)s"
+
+#, python-format
+msgid "Booking needs attention: %(ref)s"
+msgstr "වෙන්කිරීමට අවධානය අවශ්‍යයි: %(ref)s"
+
+#, python-format
+msgid ""
+"%(company)s: thank you! Booking %(ref)s is complete. Balance: %(amount)s."
+msgstr "%(company)s: ස්තූතියි! වෙන්කිරීම %(ref)s අවසන්. ඉතිරි මුදල: %(amount)s."
+
+#, python-format
+msgid "[%(company)s] Booking %(ref)s completed"
+msgstr "[%(company)s] වෙන්කිරීම %(ref)s අවසන්"
+
+msgid "Thank you for travelling with us."
+msgstr "අප සමඟ ගමන් කළාට ස්තූතියි."
+
+msgid "Return must be after pickup."
+msgstr "ආපසු දෙන වේලාව ලබාගන්නා වේලාවට පසුව විය යුතුය."
+
+#, python-format
+msgid "Pickup must be at least %(hours)s hours from now."
+msgstr "ලබාගැනීම දැන් සිට අවම වශයෙන් පැය %(hours)s කට පසුව විය යුතුය."
+
+msgid "This vehicle is not available for booking."
+msgstr "මෙම වාහනය වෙන්කිරීමට නොමැත."
+
+msgid "This vehicle is only rented with a driver."
+msgstr "මෙම වාහනය කුලියට දෙන්නේ රියදුරෙකු සමඟ පමණි."
+
+msgid "This vehicle is not available with a driver."
+msgstr "මෙම වාහනය රියදුරෙකු සමඟ නොලැබේ."
+
+#, python-format
+msgid "This vehicle can't be rented for these dates: %(docs)s not valid."
+msgstr "මෙම දිනවලට මෙම වාහනය කුලියට දිය නොහැක: %(docs)s වලංගු නැත."
+
+msgid ""
+"The hold expired before the bank slip was checked. The vehicle is no longer "
+"reserved."
+msgstr "බැංකු පත්‍රිකාව පරීක්ෂා කිරීමට පෙර රඳවා තැබීම කල් ඉකුත් විය. වාහනය තවදුරටත් වෙන් කර නැත."
+
+msgid "This vehicle is already booked for some of these dates."
+msgstr "මෙම දිනවලින් සමහරක් සඳහා මෙම වාහනය දැනටමත් වෙන් කර ඇත."
+
+#, python-format
+msgid "Not possible while the booking is '%(status)s'."
+msgstr "වෙන්කිරීම '%(status)s' තත්ත්වයේ ඇති විට මෙය කළ නොහැක."
+
+msgid "A payment arrived for a cancelled or expired booking. Refund it."
+msgstr "අවලංගු හෝ කල් ඉකුත් වූ වෙන්කිරීමකට ගෙවීමක් ලැබුණි. එය ආපසු ගෙවන්න."
+
+msgid ""
+"The advance was paid after the hold expired and the vehicle has since been "
+"booked by someone else. Offer another vehicle or refund."
+msgstr "රඳවා තැබීම කල් ඉකුත් වූ පසු අත්තිකාරම ගෙවා ඇති අතර, ඒ අතරතුර වාහනය වෙනත් අයෙකු වෙන් කර ඇත. වෙනත් වාහනයක් ලබා දෙන්න හෝ මුදල් ආපසු දෙන්න."
+
+msgid "Online payment is not available. Please pay by bank transfer."
+msgstr "මාර්ගගත ගෙවීම් නොමැත. කරුණාකර බැංකු මාරුවකින් ගෙවන්න."
+
+msgid "Add your email address before paying online."
+msgstr "මාර්ගගතව ගෙවීමට පෙර ඔබගේ ඊමේල් ලිපිනය එක් කරන්න."
+
+msgid "This payment has already been reviewed."
+msgstr "මෙම ගෙවීම දැනටමත් පරීක්ෂා කර ඇත."
+
+msgid "Use cash, card or bank transfer for office payments."
+msgstr "කාර්යාල ගෙවීම් සඳහා මුදල්, කාඩ්පත හෝ බැංකු මාරුව භාවිතා කරන්න."
+
+msgid "Enter an amount."
+msgstr "මුදලක් ඇතුළත් කරන්න."
+
+msgid "This booking has expired."
+msgstr "මෙම වෙන්කිරීම කල් ඉකුත් වී ඇත."
+
+msgid "You can't refund more than was paid."
+msgstr "ගෙවූ මුදලට වඩා ආපසු ගෙවිය නොහැක."
+
+msgid "Choose an active driver of this company."
+msgstr "මෙම සමාගමේ සක්‍රීය රියදුරෙකු තෝරන්න."
+
+msgid "This driver already has a trip at this time."
+msgstr "මෙම රියදුරුට මෙම වේලාවේ දැනටමත් ගමනක් ඇත."
+
+msgid "Assign a driver to confirm this booking."
+msgstr "මෙම වෙන්කිරීම තහවුරු කිරීමට රියදුරෙකු පවරන්න."
+
+msgid "This booking is without a driver."
+msgstr "මෙම වෙන්කිරීම රියදුරෙකු රහිතයි."
+
+msgid "Assign a driver before the trip starts."
+msgstr "ගමන ආරම්භ වීමට පෙර රියදුරෙකු පවරන්න."
+
+msgid "Return reading is lower than the pickup reading."
+msgstr "ආපසු දෙන විට කියවීම ලබාගත් විට කියවීමට වඩා අඩුයි."
+
+msgid "The pickup time has passed. Please contact us to cancel."
+msgstr "ලබාගන්නා වේලාව පසු වී ඇත. අවලංගු කිරීමට අප අමතන්න."
+
+msgid "Upload a photo or PDF of the bank slip."
+msgstr "බැංකු පත්‍රිකාවේ ඡායාරූපයක් හෝ PDF එකක් උඩුගත කරන්න."
+
+msgid "This customer is blocked."
+msgstr "මෙම පාරිභෝගිකයා අවහිර කර ඇත."
+
+msgid "Choose a driver."
+msgstr "රියදුරෙකු තෝරන්න."
+
+msgid "Choose a payment type."
+msgstr "ගෙවීම් වර්ගයක් තෝරන්න."
+
+msgid "Only owners and managers can record refunds."
+msgstr "මුදල් ආපසු ගෙවීම් සටහන් කළ හැක්කේ හිමිකරුවන්ට සහ කළමනාකරුවන්ට පමණි."
+
+msgid "This field is required."
+msgstr "මෙම ක්ෂේත්‍රය අවශ්‍යයි."
+
+msgid "Enter a whole number."
+msgstr "පූර්ණ සංඛ්‍යාවක් ඇතුළත් කරන්න."
 
 msgid ""
 "Use 3-40 lowercase letters, numbers or hyphens; no hyphen at the start or "
@@ -291,7 +560,9 @@ msgstr "%(doc)s කල් ඉකුත් වී ඇත: %(reg)s"
 msgid ""
 "The %(doc)s for %(reg)s expired on %(date)s. The vehicle cannot be rented "
 "until it is renewed."
-msgstr "%(reg)s සඳහා %(doc)s %(date)s දින කල් ඉකුත් විය. එය අලුත් කරන තුරු වාහනය කුලියට දිය නොහැක."
+msgstr ""
+"%(reg)s සඳහා %(doc)s %(date)s දින කල් ඉකුත් විය. එය අලුත් කරන තුරු වාහනය කුලියට දිය "
+"නොහැක."
 
 #, python-format
 msgid "%(doc)s expires in %(days)s days: %(reg)s"
@@ -327,3 +598,48 @@ msgstr ""
 
 msgid "Admin portal path"
 msgstr ""
+
+msgid "Advance"
+msgstr "අත්තිකාරම"
+
+msgid "Balance"
+msgstr "ඉතිරි මුදල"
+
+msgid "Security deposit"
+msgstr "ආරක්ෂක තැන්පතුව"
+
+msgid "Deposit refund"
+msgstr "තැන්පතුව ආපසු දීම"
+
+msgid "Refund"
+msgstr "මුදල් ආපසු"
+
+msgid "Card / online (PayHere)"
+msgstr "කාඩ්පත / මාර්ගගත (PayHere)"
+
+msgid "Bank transfer (slip)"
+msgstr "බැංකු මාරුව (පත්‍රිකාව)"
+
+msgid "Cash"
+msgstr "මුදල්"
+
+msgid "Card at office"
+msgstr "කාර්යාලයේදී කාඩ්පත"
+
+msgid "Bank transfer"
+msgstr "බැංකු මාරුව"
+
+msgid "Pending"
+msgstr "පොරොත්තුවෙන්"
+
+msgid "Waiting for review"
+msgstr "පරීක්ෂාව බලාපොරොත්තුවෙන්"
+
+msgid "Received"
+msgstr "ලැබුණි"
+
+msgid "Failed"
+msgstr "අසාර්ථකයි"
+
+msgid "Rejected"
+msgstr "ප්‍රතික්ෂේපිතයි"

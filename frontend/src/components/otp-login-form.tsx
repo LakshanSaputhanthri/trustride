@@ -2,22 +2,19 @@
 
 import { useEffect, useState } from "react";
 
-import { api, ApiError, type AuthResponse } from "@/lib/api";
+import { ApiError, type Me } from "@/lib/api";
+import { bff } from "@/lib/bff";
 import { fill, type Dictionary } from "@/lib/i18n";
-import { saveSession } from "@/lib/session";
 
 type Props = {
   t: Dictionary["auth"];
   locale: string;
   /** "site" = customer on a company website; "staff" = admin / driver portal */
   portal: "site" | "staff";
-  /** Where the session is stored: the company slug, "admin" or "driver" */
-  area: string;
-  tenant?: string;
-  onSuccess: (auth: AuthResponse) => void;
+  onSuccess: (user: Me) => void;
 };
 
-export function OtpLoginForm({ t, locale, portal, area, tenant, onSuccess }: Props) {
+export function OtpLoginForm({ t, locale, portal, onSuccess }: Props) {
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -43,11 +40,7 @@ export function OtpLoginForm({ t, locale, portal, area, tenant, onSuccess }: Pro
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ resend_in: number }>("/auth/otp/request/", {
-        body: { phone },
-        tenant,
-        locale,
-      });
+      const res = await bff<{ resend_in: number }>("/auth/otp/request/", { body: { phone }, locale });
       setResendIn(res.resend_in);
       setStep("code");
     } catch (err) {
@@ -65,13 +58,9 @@ export function OtpLoginForm({ t, locale, portal, area, tenant, onSuccess }: Pro
     setBusy(true);
     setError(null);
     try {
-      const auth = await api<AuthResponse>("/auth/otp/verify/", {
-        body: { phone, code, portal },
-        tenant,
-        locale,
-      });
-      saveSession(area, auth);
-      onSuccess(auth);
+      // The /bff bridge keeps the tokens in httpOnly cookies and returns only the user.
+      const res = await bff<{ user: Me }>("/auth/otp/verify/", { body: { phone, code, portal }, locale });
+      onSuccess(res.user);
     } catch (err) {
       setError(errorText(err));
     } finally {

@@ -28,6 +28,39 @@ platform owner manages everything from the Django admin.
 - OTP limits: 6 digits, 5-minute expiry, 5 attempts, 60 s resend cooldown, 10 per phone per day,
   plus per-IP rate limits.
 
+## Browser sessions (`/bff`)
+The browser never holds a token. Every page calls `/bff/<api path>` on its own host
+(`frontend/src/app/bff/[...path]/route.ts`), which:
+- keeps the JWTs in httpOnly, SameSite=Lax cookies (`tr_access`, `tr_refresh`), refreshing them
+  when they expire; login responses have their tokens moved into cookies;
+- on a company site (`abc.<root>`) always sends that company, whatever the browser asks;
+  on the admin/driver portals forwards the company chosen in the UI (`X-Tenant`), which Django
+  checks against the user's membership;
+- refuses non-GET requests whose `Origin` isn't the same host;
+- passes the visitor's IP on in `X-Forwarded-For`. Set Django's `NUM_PROXIES` to the number of
+  proxies in front of it (1 = just the Next.js server).
+
+Each host has its own cookies, so being logged in on a company site doesn't log you into the admin.
+
+## Bookings and payments
+- A booking starts as a **draft** (price snapshotted, nothing reserved). Drafts expire after
+  `draft_expiry_days`.
+- Paying reserves the vehicle: online (PayHere) holds it for `payment_hold_minutes`, a bank slip
+  for `bank_slip_hold_hours`. A PostgreSQL exclusion constraint makes double-booking impossible.
+- The advance (`advance_percent`, at least `min_advance_cents`) confirms the booking. Bookings
+  with a driver go to **pending approval** first; staff pick a driver (who can't be double-booked
+  either) and confirm, which sends the customer the confirmation SMS/email.
+- Only PayHere's server-to-server notify call (`/api/payments/payhere/notify/`, signature, currency
+  and amount checked) marks an online payment as paid. Add your public API URL in PayHere.
+- Trip start/end record odometer readings; km over `km_limit_per_day × days` is charged at the
+  vehicle's extra-km rate.
+- Cancelling at least `free_cancellation_hours` before pickup makes the advance refundable;
+  owners/managers record the refund.
+- Payment received after a hold expired is kept and the booking is flagged "needs attention".
+- Settings per company: admin portal → Booking settings.
+- Local testing: with `DEBUG=True` and `NEXT_PUBLIC_DEV_PAYMENTS=1`, the booking page shows a
+  "Simulate successful payment" button instead of going to PayHere.
+
 ## Run locally without Docker
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 24, pnpm, PostgreSQL. Redis is optional
 in dev when `CELERY_TASK_ALWAYS_EAGER=true`.
@@ -48,7 +81,10 @@ pnpm install
 pnpm dev
 ```
 
-Create a company in `/super/` (e.g. slug `abc`), then open `http://abc.localhost:3000`.
+Create a company in `/super/` (e.g. slug `abc`), then open `http://abc.localhost:3000`
+(company site) or `http://admin.localhost:3000` (admin portal). Run a Celery worker and beat
+(`uv run celery -A config worker -B`) for hold/draft expiry and fleet alerts, or set
+`CELERY_TASK_ALWAYS_EAGER=true` for notifications without a worker.
 With `SMS_BACKEND=console` the login code is printed in the Django terminal.
 
 ## Run with Docker
@@ -66,6 +102,6 @@ cd frontend && pnpm lint && pnpm build
 
 ## Translations
 - Frontend text: `frontend/src/lib/i18n/dictionaries/{en,si}.ts`
-- Backend text (SMS, API errors): `backend/locale/si/LC_MESSAGES/django.po`, then
+- Backend text (SMS, emails, API errors): `backend/locale/si/LC_MESSAGES/django.po`, then
   `uv run python manage.py compilemessages -l si --ignore=.venv`
 - Sinhala strings were machine-written; have a native speaker review them before launch.

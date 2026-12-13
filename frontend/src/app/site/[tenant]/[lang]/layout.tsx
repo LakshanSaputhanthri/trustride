@@ -2,7 +2,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { UserMenu } from "@/components/site/user-menu";
 import { getCompany } from "@/lib/company";
+import { getDictionary } from "@/lib/i18n";
 import { isLocale } from "@/lib/i18n/config";
 
 export default function SiteLayout({ children, params }: LayoutProps<"/site/[tenant]/[lang]">) {
@@ -31,9 +33,12 @@ async function SiteShell({
         <a href={`/${lang}`} className="text-lg font-semibold">
           {company.name}
         </a>
-        <LanguageSwitcher current={lang} />
+        <div className="flex items-center gap-5">
+          <UserMenu lang={lang} t={getDictionary(lang)} />
+          <LanguageSwitcher current={lang} />
+        </div>
       </header>
-      <main className="flex flex-1 flex-col items-center justify-center p-6">{children}</main>
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col items-center p-6">{children}</main>
       <footer className="border-t px-6 py-4 text-sm text-zinc-500">
         {[company.phone, company.email].filter(Boolean).join(" · ")}
       </footer>

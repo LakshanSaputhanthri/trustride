@@ -59,3 +59,23 @@ def serve_private_file(field_file):
     except FileNotFoundError as exc:
         raise Http404("File missing.") from exc
     return FileResponse(handle, as_attachment=False, filename=field_file.name.rsplit("/", 1)[-1])
+
+
+def as_drf_error(exc):
+    """Convert a Django ValidationError from a service function into a DRF 400."""
+    return ValidationError(exc.message_dict if hasattr(exc, "error_dict") else exc.messages)
+
+
+class ServiceErrors:
+    """Context manager: `with ServiceErrors(): service_call()` turns Django
+    ValidationErrors into DRF 400 responses."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        if exc_type is not None and issubclass(exc_type, DjangoValidationError):
+            raise as_drf_error(exc) from exc
+        return False
