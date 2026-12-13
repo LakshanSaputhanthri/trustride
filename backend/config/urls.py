@@ -1,15 +1,23 @@
+from django.conf import settings
 from django.contrib import admin
 from django.http import JsonResponse
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.static import serve
+from rest_framework.routers import SimpleRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.accounts import views as accounts
 from apps.companies.views import CurrentCompanyView
+from apps.fleet.urls import public_urlpatterns as fleet_public
+from apps.notifications.views import NotificationViewSet
 
 
 def health(_request):
     return JsonResponse({"status": "ok"})
 
+
+notifications = SimpleRouter()
+notifications.register("notifications", NotificationViewSet, basename="notification")
 
 api = [
     path("health/", health),
@@ -19,9 +27,19 @@ api = [
     path("auth/refresh/", TokenRefreshView.as_view()),
     path("auth/me/", accounts.MeView.as_view()),
     path("public/company/", CurrentCompanyView.as_view()),
+    path("public/", include(fleet_public)),
+    path("fleet/", include("apps.fleet.urls")),
+    path("", include(notifications.urls)),
 ]
 
 urlpatterns = [
     path("super/", admin.site.urls),  # platform admin (Django admin)
     path("api/", include(api)),
 ]
+
+if settings.DEBUG:
+    # Dev only: serve public uploads (vehicle photos). Private documents are never
+    # served by URL, only through the permission-checked API endpoints.
+    urlpatterns += [
+        re_path(r"^media/(?P<path>public/.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+    ]

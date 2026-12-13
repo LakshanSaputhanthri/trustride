@@ -4,6 +4,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -26,11 +27,15 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "rest_framework",
+    "django_filters",
     "corsheaders",
     "apps.core",
     "apps.companies",
     "apps.accounts",
+    "apps.notifications",
+    "apps.fleet",
 ]
 
 MIDDLEWARE = [
@@ -115,6 +120,12 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
     "DEFAULT_THROTTLE_RATES": {"otp_request": "5/hour", "otp_verify": "20/hour"},
 }
 SIMPLE_JWT = {
@@ -145,11 +156,28 @@ NOTIFYLK_USER_ID = env("NOTIFYLK_USER_ID", default="")
 NOTIFYLK_API_KEY = env("NOTIFYLK_API_KEY", default="")
 NOTIFYLK_SENDER_ID = env("NOTIFYLK_SENDER_ID", default="NotifyDEMO")
 
+# --- Email ---
+# consolemail:// prints emails to the log; use smtp+tls://user:pass@host:587 in production.
+vars().update(env.email_url("EMAIL_URL", default="consolemail://"))
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="TrustRide <no-reply@trustride.lk>")
+
+# --- Fleet alerts ---
+# A document alert is sent once per bucket: 30, 14, 7 and 1 day(s) before expiry, then on expiry.
+DOCUMENT_ALERT_DAYS = [30, 14, 7, 1]
+SERVICE_DUE_SOON_KM = 500
+SERVICE_DUE_SOON_DAYS = 14
+
 # --- Celery ---
 CELERY_BROKER_URL = env("REDIS_URL", default="redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
+CELERY_BEAT_SCHEDULE = {
+    "fleet-alerts-daily": {
+        "task": "apps.fleet.tasks.send_fleet_alerts",
+        "schedule": crontab(hour=7, minute=0),  # 7am Colombo time
+    },
+}
 
 # --- Django admin (platform super-admin) ---
 UNFOLD = {

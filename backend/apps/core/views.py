@@ -1,19 +1,35 @@
+from django.db import IntegrityError
+from django.http import FileResponse, Http404
 from rest_framework import viewsets
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 
-from apps.accounts.permissions import IsCompanyMember
+from apps.accounts.permissions import ADMIN_ROLES, OFFICE_ROLES, has_company_role
 
 
 class TenantScopedViewSet(viewsets.ModelViewSet):
     """Base viewset for company data.
 
-    - Requires a resolved company (X-Tenant header or subdomain) and that the user is
-      an active member of it.
+    - Requires a resolved company (X-Tenant header or subdomain) and an active
+      membership with a role allowed for the action:
+        read_roles   → list / retrieve / other GET actions
+        write_roles  → create / update / POST actions
+        delete_roles → destroy
     - Every query is filtered to that company; creates are stamped with it, so a client
       can never read or write another company's rows.
     """
 
-    permission_classes = [IsCompanyMember]
+    read_roles = OFFICE_ROLES
+    write_roles = OFFICE_ROLES
+    delete_roles = ADMIN_ROLES
+
+    def get_permissions(self):
+        if self.action == "destroy":
+            roles = self.delete_roles
+        elif self.request.method in ("GET", "HEAD", "OPTIONS"):
+            roles = self.read_roles
+        else:
+            roles = self.write_roles
+        return [has_company_role(*roles)()]
 
     def get_company(self):
         company = getattr(self.request, "company", None)
@@ -26,3 +42,20 @@ class TenantScopedViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(company=self.get_company())
+
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except IntegrityError as exc:  # e.g. a PROTECT foreign key
+            raise ValidationError({"detail": "This record is in use and cannot be deleted."}) from exc
+
+
+def serve_private_file(field_file):
+    """Stream a private upload after the caller has checked permissions."""
+    if not field_file:
+        raise Http404("No file.")
+    try:
+        handle = field_file.open("rb")
+    except FileNotFoundError as exc:
+        raise Http404("File missing.") from exc
+    return FileResponse(handle, as_attachment=False, filename=field_file.name.rsplit("/", 1)[-1])

@@ -21,8 +21,9 @@ type ApiOptions = {
 };
 
 export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
+  const isForm = typeof FormData !== "undefined" && opts.body instanceof FormData;
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (opts.body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (opts.tenant) headers["X-Tenant"] = opts.tenant;
   if (opts.token) headers["Authorization"] = `Bearer ${opts.token}`;
   if (opts.locale) headers["Accept-Language"] = opts.locale;
@@ -30,7 +31,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
   const res = await fetch(`${API_URL}${path}`, {
     method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: isForm ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     cache: opts.cache ?? "no-store",
   });
   const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
@@ -57,3 +58,5 @@ export type Me = {
   memberships: Membership[];
 };
 export type AuthResponse = { access: string; refresh: string; user: Me };
+
+export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] };
