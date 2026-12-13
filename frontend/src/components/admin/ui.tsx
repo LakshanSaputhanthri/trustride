@@ -14,6 +14,8 @@ const btnTones = {
   secondary: "border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-50",
   danger: "border border-red-200 bg-white text-red-700 hover:bg-red-50",
   ghost: "text-zinc-700 hover:bg-zinc-100",
+  // Company websites: the company's brand colour (see .brand-bg in globals.css)
+  brand: "brand-bg hover:opacity-90",
 };
 type Tone = keyof typeof btnTones;
 

@@ -18,3 +18,22 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
+
+/* Company website brand colour (set per company as --brand / --brand-fg). */
+.brand-bg {
+  background-color: var(--brand, #18181b);
+  color: var(--brand-fg, #fff);
+}
+.brand-text {
+  color: var(--brand, #18181b);
+}
+.brand-soft {
+  background-color: color-mix(in srgb, var(--brand, #18181b) 8%, white);
+}
+.brand-border {
+  border-color: var(--brand, #18181b);
+}
+.brand-ring:focus-visible {
+  outline: 2px solid var(--brand, #18181b);
+  outline-offset: 2px;
+}

@@ -1,8 +1,9 @@
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-import { VehicleCard } from "@/components/site/vehicle-card";
+import { AboutSection, ContactSection, FaqSection, Hero, HighlightsSection, VehiclesSection } from "@/components/site/home-sections";
 import { getDictionary } from "@/lib/i18n";
-import { getVehicles } from "@/lib/server/site";
+import { getSite, getVehicles } from "@/lib/server/site";
 
 export default function SiteHome({ params }: PageProps<"/site/[tenant]/[lang]">) {
   return (
@@ -14,25 +15,18 @@ export default function SiteHome({ params }: PageProps<"/site/[tenant]/[lang]">)
 
 async function Home({ params }: { params: Promise<{ tenant: string; lang: string }> }) {
   const { tenant, lang } = await params;
+  const [site, vehicles] = await Promise.all([getSite(tenant), getVehicles(tenant)]);
+  if (!site) notFound();
   const t = getDictionary(lang);
-  const vehicles = await getVehicles(tenant);
+  const props = { site, lang, t };
   return (
-    <div className="flex w-full flex-col gap-10">
-      <section className="py-8 text-center">
-        <h1 className="mx-auto max-w-xl text-3xl font-semibold">{t.site.hero}</h1>
-      </section>
-      <section id="vehicles" className="flex flex-col gap-4">
-        <h2 className="text-xl font-semibold">{t.site.ourVehicles}</h2>
-        {vehicles.length === 0 ? (
-          <p className="text-zinc-500">{t.site.noVehicles}</p>
-        ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {vehicles.map((v) => (
-              <VehicleCard key={v.id} v={v} lang={lang} t={t} />
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
+    <>
+      <Hero {...props} />
+      <VehiclesSection vehicles={vehicles} lang={lang} t={t} />
+      <HighlightsSection {...props} />
+      <AboutSection {...props} />
+      <FaqSection {...props} />
+      <ContactSection {...props} />
+    </>
   );
 }

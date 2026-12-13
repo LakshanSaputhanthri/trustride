@@ -1,11 +1,23 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-import { LanguageSwitcher } from "@/components/language-switcher";
-import { UserMenu } from "@/components/site/user-menu";
-import { getCompany } from "@/lib/company";
+import { SiteFooter, SiteHeader, WhatsAppButton } from "@/components/site/site-chrome";
 import { getDictionary } from "@/lib/i18n";
 import { isLocale } from "@/lib/i18n/config";
+import { getSite } from "@/lib/server/site";
+import { brandStyle, pick } from "@/lib/site-theme";
+
+export async function generateMetadata({ params }: LayoutProps<"/site/[tenant]/[lang]">): Promise<Metadata> {
+  const { tenant, lang } = await params;
+  const site = await getSite(tenant);
+  if (!site) return {};
+  return {
+    title: { default: site.company.name, template: `%s · ${site.company.name}` },
+    description: pick(site, "meta_description", lang) || pick(site, "hero_subtitle", lang) || undefined,
+    icons: site.logo_url ? { icon: site.logo_url } : undefined,
+  };
+}
 
 export default function SiteLayout({ children, params }: LayoutProps<"/site/[tenant]/[lang]">) {
   return (
@@ -24,24 +36,16 @@ async function SiteShell({
 }) {
   const { tenant, lang } = await params;
   if (!isLocale(lang)) notFound();
-  const company = await getCompany(tenant);
-  if (!company) notFound();
+  const site = await getSite(tenant);
+  if (!site) notFound();
+  const t = getDictionary(lang);
 
   return (
-    <div lang={lang} className="flex min-h-full flex-1 flex-col">
-      <header className="flex items-center justify-between border-b px-6 py-4">
-        <a href={`/${lang}`} className="text-lg font-semibold">
-          {company.name}
-        </a>
-        <div className="flex items-center gap-5">
-          <UserMenu lang={lang} t={getDictionary(lang)} />
-          <LanguageSwitcher current={lang} />
-        </div>
-      </header>
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col items-center p-6">{children}</main>
-      <footer className="border-t px-6 py-4 text-sm text-zinc-500">
-        {[company.phone, company.email].filter(Boolean).join(" · ")}
-      </footer>
+    <div lang={lang} style={brandStyle(site.brand_color)} className="flex min-h-full flex-1 flex-col bg-white">
+      <SiteHeader site={site} lang={lang} t={t} />
+      <main className="flex flex-1 flex-col">{children}</main>
+      <SiteFooter site={site} lang={lang} t={t} />
+      <WhatsAppButton site={site} t={t} />
     </div>
   );
 }

@@ -100,6 +100,17 @@ cd backend && uv run pytest
 cd frontend && pnpm lint && pnpm build
 ```
 
+## Company websites
+- Each company edits its site in the admin portal → Website: template (Classic, Split,
+  Minimal), brand colour, logo, main photo, texts in English and Sinhala (empty Sinhala falls
+  back to English), contact details, "why choose us" points and FAQs.
+- Content lives in `apps/sites` (`SiteSettings`, `SiteHighlight`, `SiteFaq`) and is served
+  to the site by `GET /api/public/site/`.
+- Templates share the same sections (`frontend/src/components/site/home-sections.tsx`);
+  the brand colour is applied through the `--brand` CSS variable and `.brand-*` classes.
+- Unknown or suspended company subdomains get an HTTP 404 from `src/proxy.ts`
+  (company lookups are cached for 60 s).
+
 ## Translations
 - Frontend text: `frontend/src/lib/i18n/dictionaries/{en,si}.ts`
 - Backend text (SMS, emails, API errors): `backend/locale/si/LC_MESSAGES/django.po`, then

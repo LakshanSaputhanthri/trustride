@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { PageContainer } from "@/components/site/page-container";
+
 import { BookingWidget } from "@/components/site/booking-widget";
 import { formatLKR } from "@/lib/format";
 import { fill, getDictionary } from "@/lib/i18n";
@@ -9,9 +11,11 @@ import { getVehicle } from "@/lib/server/site";
 
 export default function VehiclePage({ params }: PageProps<"/site/[tenant]/[lang]/vehicles/[id]">) {
   return (
-    <Suspense>
-      <Vehicle params={params} />
-    </Suspense>
+    <PageContainer>
+      <Suspense>
+        <Vehicle params={params} />
+      </Suspense>
+    </PageContainer>
   );
 }
 

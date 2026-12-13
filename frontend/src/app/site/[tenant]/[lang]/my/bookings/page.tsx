@@ -1,13 +1,17 @@
 import { Suspense } from "react";
 
+import { PageContainer } from "@/components/site/page-container";
+
 import { MyBookings } from "@/components/site/my-bookings";
 import { getDictionary } from "@/lib/i18n";
 
 export default function MyBookingsPage({ params }: PageProps<"/site/[tenant]/[lang]/my/bookings">) {
   return (
-    <Suspense>
-      <Content params={params} />
-    </Suspense>
+    <PageContainer>
+      <Suspense>
+        <Content params={params} />
+      </Suspense>
+    </PageContainer>
   );
 }
 

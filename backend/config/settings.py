@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.fleet",
     "apps.bookings",
     "apps.payments",
+    "apps.sites",
 ]
 
 MIDDLEWARE = [

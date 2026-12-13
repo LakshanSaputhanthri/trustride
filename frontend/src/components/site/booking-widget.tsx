@@ -140,7 +140,7 @@ export function BookingWidget({ vehicle, lang, t }: { vehicle: PublicVehicle; la
       )}
       {problem && <Alert>{problem}</Alert>}
       {error && <Alert>{error}</Alert>}
-      <Button disabled={!current?.bookable || busy} onClick={() => void submit()}>
+      <Button tone="brand" disabled={!current?.bookable || busy} onClick={() => void submit()}>
         {b.continue}
       </Button>
     </div>

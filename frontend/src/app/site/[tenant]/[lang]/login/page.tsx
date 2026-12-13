@@ -1,15 +1,19 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { PageContainer } from "@/components/site/page-container";
+
 import { PortalLogin } from "@/components/portal-login";
-import { getCompany } from "@/lib/company";
+import { getSite } from "@/lib/server/site";
 import { fill, getDictionary } from "@/lib/i18n";
 
 export default function SiteLogin({ params, searchParams }: PageProps<"/site/[tenant]/[lang]/login">) {
   return (
-    <Suspense>
-      <Login params={params} searchParams={searchParams} />
-    </Suspense>
+    <PageContainer>
+      <Suspense>
+        <Login params={params} searchParams={searchParams} />
+      </Suspense>
+    </PageContainer>
   );
 }
 
@@ -24,12 +28,12 @@ async function Login({
   const raw = (await searchParams).next;
   // Only allow same-site paths, never an external URL.
   const next = typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") ? raw : `/${lang}/my/bookings`;
-  const company = await getCompany(tenant);
-  if (!company) notFound();
+  const site = await getSite(tenant);
+  if (!site) notFound();
   const t = getDictionary(lang);
   return (
     <PortalLogin
-      title={fill(t.site.loginTitle, { company: company.name })}
+      title={fill(t.site.loginTitle, { company: site.company.name })}
       t={t.auth}
       locale={lang}
       portal="site"

@@ -48,6 +48,50 @@ export type PublicCompany = {
   default_language: string;
 };
 
+export type SiteHighlight = {
+  id: number;
+  icon: string;
+  title_en: string;
+  title_si: string;
+  text_en: string;
+  text_si: string;
+  sort_order: number;
+};
+export type SiteFaq = {
+  id: number;
+  question_en: string;
+  question_si: string;
+  answer_en: string;
+  answer_si: string;
+  sort_order: number;
+};
+export type SiteTemplate = "classic" | "split" | "minimal";
+export type SiteTexts = {
+  hero_title_en: string;
+  hero_title_si: string;
+  hero_subtitle_en: string;
+  hero_subtitle_si: string;
+  about_en: string;
+  about_si: string;
+  opening_hours_en: string;
+  opening_hours_si: string;
+  meta_description_en: string;
+  meta_description_si: string;
+};
+export type PublicSite = SiteTexts & {
+  company: PublicCompany;
+  template: SiteTemplate;
+  brand_color: string;
+  logo_url: string | null;
+  hero_image_url: string | null;
+  whatsapp: string;
+  facebook_url: string;
+  instagram_url: string;
+  map_url: string;
+  highlights: SiteHighlight[];
+  faqs: SiteFaq[];
+};
+
 export type Membership = { company_slug: string; company_name: string; role: string };
 export type Me = {
   id: number;

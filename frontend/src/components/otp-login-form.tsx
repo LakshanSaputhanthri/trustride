@@ -71,7 +71,7 @@ export function OtpLoginForm({ t, locale, portal, onSuccess }: Props) {
   const input =
     "w-full rounded-lg border border-zinc-300 px-3 py-2 text-base outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900";
   const button =
-    "w-full rounded-lg bg-zinc-900 px-4 py-2.5 font-medium text-white disabled:opacity-50";
+    "brand-bg w-full rounded-lg px-4 py-2.5 font-medium hover:opacity-90 disabled:opacity-50";
 
   return (
     <form

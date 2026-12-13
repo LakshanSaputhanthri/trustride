@@ -39,7 +39,7 @@ export function UserMenu({ lang, t }: { lang: string; t: Dictionary }) {
       </Link>
       <button
         type="button"
-        className="text-zinc-500 hover:underline"
+        className="opacity-75 hover:underline"
         onClick={async () => {
           await bff("/auth/logout/", { method: "POST" });
           setMe(null);

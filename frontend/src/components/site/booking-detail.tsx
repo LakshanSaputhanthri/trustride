@@ -214,7 +214,7 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
           <div className="grid gap-4 md:grid-cols-2">
             {settings.payhere_enabled && (
               <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4">
-                <Button disabled={busy} onClick={() => void payOnline()}>
+                <Button tone="brand" disabled={busy} onClick={() => void payOnline()}>
                   {b.payOnline}
                 </Button>
                 {devOrder && (
@@ -308,7 +308,7 @@ function ProfileForm({ t, lang, onSaved }: { t: Dictionary; lang: string; onSave
       <Field label={t.booking.email}>
         <Input name="email" type="email" required />
       </Field>
-      <Button type="submit">{t.booking.save}</Button>
+      <Button tone="brand" type="submit">{t.booking.save}</Button>
       {error && <p className="w-full text-sm text-red-600">{error}</p>}
     </form>
   );
