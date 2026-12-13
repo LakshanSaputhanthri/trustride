@@ -1,0 +1,55 @@
+# Local full stack. Company sites: http://abc.localhost:3000  Admin: http://admin.localhost:3000
+# Driver: http://driver.localhost:3000  Platform admin: http://localhost:8000/super/
+x-backend: &backend
+  build: ./backend
+  env_file: ./backend/.env
+  environment:
+    DATABASE_URL: postgres://trustride:trustride@db:5432/trustride
+    REDIS_URL: redis://redis:6379/0
+    CACHE_URL: redis://redis:6379/1
+    CELERY_TASK_ALWAYS_EAGER: "false"
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: trustride
+      POSTGRES_PASSWORD: trustride
+      POSTGRES_DB: trustride
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustride"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+
+  api:
+    <<: *backend
+    command: sh -c "python manage.py migrate && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3"
+    ports: ["8000:8000"]
+
+  worker:
+    <<: *backend
+    command: celery -A config worker -l info
+
+  beat:
+    <<: *backend
+    command: celery -A config beat -l info
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api
+        NEXT_PUBLIC_ROOT_DOMAIN: localhost:3000
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:

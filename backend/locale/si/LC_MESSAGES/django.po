@@ -1,0 +1,109 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-13 15:15+0530\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: apps/accounts/models.py:42
+msgid "E.164, e.g. +94771234567"
+msgstr ""
+
+#: apps/accounts/models.py:47
+msgid "Platform admin: can open Django admin."
+msgstr ""
+
+#: apps/accounts/models.py:73
+msgid "Owner"
+msgstr ""
+
+#: apps/accounts/models.py:74
+msgid "Manager"
+msgstr ""
+
+#: apps/accounts/models.py:75
+msgid "Staff"
+msgstr ""
+
+#: apps/accounts/models.py:76
+msgid "Driver"
+msgstr ""
+
+#: apps/accounts/models.py:103
+msgid "NIC / passport no."
+msgstr ""
+
+#: apps/accounts/tasks.py:12
+#, python-format
+msgid "%(sender)s login code: %(code)s. Do not share this code."
+msgstr "%(sender)s පිවිසුම් කේතය: %(code)s. මෙම කේතය කිසිවෙකු සමඟ බෙදා නොගන්න."
+
+#: apps/accounts/views.py:23
+msgid "Invalid or expired code."
+msgstr "කේතය වැරදියි හෝ කල් ඉකුත් වී ඇත."
+
+#: apps/accounts/views.py:47
+msgid "Too many codes requested for this number today."
+msgstr "අද දින මෙම අංකයට කේත ඉල්ලීම් සීමාව ඉක්මවා ඇත."
+
+#: apps/accounts/views.py:53
+msgid "Please wait before requesting another code."
+msgstr "නව කේතයක් ඉල්ලීමට පෙර මඳක් රැඳී සිටින්න."
+
+#: apps/accounts/views.py:65
+msgid "Code sent."
+msgstr "කේතය යවන ලදී."
+
+#: apps/accounts/views.py:90
+msgid "Company not found."
+msgstr "සමාගම හමු නොවීය."
+
+#: apps/accounts/views.py:100
+msgid "No staff account for this phone number."
+msgstr "මෙම දුරකථන අංකයට කාර්ය මණ්ඩල ගිණුමක් නැත."
+
+#: apps/accounts/views.py:110 apps/accounts/views.py:113
+msgid "Account disabled."
+msgstr "ගිණුම අක්‍රීය කර ඇත."
+
+#: apps/companies/models.py:11
+msgid ""
+"Use 3-40 lowercase letters, numbers or hyphens; no hyphen at the start or "
+"end."
+msgstr ""
+
+#: apps/companies/models.py:17
+msgid "This name is reserved."
+msgstr ""
+
+#: apps/companies/models.py:24
+msgid "Trial"
+msgstr ""
+
+#: apps/companies/models.py:25
+msgid "Active"
+msgstr ""
+
+#: apps/companies/models.py:26
+msgid "Suspended"
+msgstr ""
+
+#: apps/companies/models.py:33
+msgid "Subdomain for the company website, e.g. 'abc' for abc.trustride.lk"
+msgstr ""
+
+#: apps/core/phone.py:17 apps/core/phone.py:19
+msgid "Enter a valid phone number."
+msgstr "වලංගු දුරකථන අංකයක් ඇතුළත් කරන්න."

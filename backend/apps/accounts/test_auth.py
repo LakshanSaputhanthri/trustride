@@ -1,0 +1,174 @@
+from datetime import timedelta
+
+import pytest
+from django.utils import timezone
+
+from apps.accounts.models import Customer, Membership, PhoneOTP, User
+from conftest import last_code
+
+pytestmark = pytest.mark.django_db
+
+REQ = "/api/auth/otp/request/"
+VERIFY = "/api/auth/otp/verify/"
+
+
+def request_code(api, phone="0771234567", tenant="abc"):
+    return api.post(REQ, {"phone": phone}, HTTP_X_TENANT=tenant, format="json")
+
+
+def verify(api, code, phone="0771234567", tenant="abc", portal="site"):
+    return api.post(
+        VERIFY, {"phone": phone, "code": code, "portal": portal}, HTTP_X_TENANT=tenant, format="json"
+    )
+
+
+class TestPhoneNormalisation:
+    def test_local_format_stored_as_e164(self):
+        user = User.objects.create_user("077 123 4567")
+        assert user.phone == "+94771234567"
+
+    def test_invalid_phone_rejected(self, api, company, sent_sms):
+        res = request_code(api, phone="12345")
+        assert res.status_code == 400
+        assert sent_sms == []
+
+
+class TestCustomerOTPLogin:
+    def test_first_login_creates_user_and_customer(self, api, company, sent_sms):
+        assert request_code(api).status_code == 200
+        assert sent_sms[0][0] == "+94771234567"
+        assert "ABC Rentals" in sent_sms[0][1]
+
+        res = verify(api, last_code(sent_sms))
+        assert res.status_code == 200, res.data
+        assert res.data["access"] and res.data["refresh"]
+        user = User.objects.get(phone="+94771234567")
+        assert not user.has_usable_password()
+        assert Customer.objects.filter(company=company, user=user).exists()
+
+    def test_same_phone_gets_separate_customer_per_company(self, api, company, other_company, sent_sms):
+        request_code(api, tenant="abc")
+        verify(api, last_code(sent_sms), tenant="abc")
+        PhoneOTP.objects.update(created_at=timezone.now() - timedelta(minutes=5))  # skip cooldown
+        request_code(api, tenant="xyz")
+        verify(api, last_code(sent_sms), tenant="xyz")
+        assert User.objects.count() == 1
+        assert Customer.objects.count() == 2
+
+    def test_wrong_code_rejected(self, api, company, sent_sms):
+        request_code(api)
+        res = verify(api, "000000" if last_code(sent_sms) != "000000" else "111111")
+        assert res.status_code == 400
+        assert not User.objects.exists()
+
+    def test_code_cannot_be_reused(self, api, company, sent_sms):
+        request_code(api)
+        code = last_code(sent_sms)
+        assert verify(api, code).status_code == 200
+        assert verify(api, code).status_code == 400
+
+    def test_locked_after_max_attempts(self, api, company, sent_sms, settings):
+        request_code(api)
+        code = last_code(sent_sms)
+        wrong = "000000" if code != "000000" else "111111"
+        for _ in range(settings.OTP_MAX_ATTEMPTS):
+            verify(api, wrong)
+        assert verify(api, code).status_code == 400  # correct code no longer works
+
+    def test_expired_code_rejected(self, api, company, sent_sms):
+        request_code(api)
+        PhoneOTP.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+        assert verify(api, last_code(sent_sms)).status_code == 400
+
+    def test_resend_cooldown(self, api, company, sent_sms):
+        request_code(api)
+        res = request_code(api)
+        assert res.status_code == 429
+        assert res.data["resend_in"] > 0
+        assert len(sent_sms) == 1
+
+    def test_new_code_invalidates_old(self, api, company, sent_sms):
+        request_code(api)
+        old = last_code(sent_sms)
+        PhoneOTP.objects.update(created_at=timezone.now() - timedelta(minutes=5))
+        request_code(api)
+        new = last_code(sent_sms)
+        if old != new:
+            assert verify(api, old).status_code == 400
+        assert verify(api, new).status_code == 200
+
+    def test_daily_cap(self, api, company, sent_sms, settings):
+        settings.OTP_MAX_PER_PHONE_PER_DAY = 2
+        for _ in range(2):
+            request_code(api)
+            PhoneOTP.objects.update(created_at=timezone.now() - timedelta(minutes=5))
+        assert request_code(api).status_code == 429
+
+    def test_site_login_needs_company(self, api, sent_sms):
+        request_code(api, tenant="")
+        assert verify(api, last_code(sent_sms), tenant="nope").status_code == 404
+
+    def test_blocked_customer_cannot_log_in(self, api, company, sent_sms):
+        user = User.objects.create_user("0771234567")
+        Customer.objects.create(company=company, user=user, is_blocked=True)
+        request_code(api)
+        assert verify(api, last_code(sent_sms)).status_code == 403
+
+
+class TestStaffLogin:
+    def test_staff_otp_requires_existing_membership(self, api, company, sent_sms):
+        request_code(api, tenant="")
+        res = verify(api, last_code(sent_sms), tenant="", portal="staff")
+        assert res.status_code == 403
+        assert not User.objects.exists()  # staff portal never creates accounts
+
+    def test_staff_otp_login_lists_memberships(self, api, company, sent_sms):
+        user = User.objects.create_user("0771234567", full_name="Nimal")
+        Membership.objects.create(company=company, user=user, role=Membership.Role.DRIVER)
+        request_code(api, tenant="")
+        res = verify(api, last_code(sent_sms), tenant="", portal="staff")
+        assert res.status_code == 200
+        assert res.data["user"]["memberships"] == [
+            {"company_slug": "abc", "company_name": "ABC Rentals", "role": "driver"}
+        ]
+
+    def test_password_login_accepts_local_phone(self, api, company):
+        user = User.objects.create_user("0771234567", password="S3cure-pass-123")
+        Membership.objects.create(company=company, user=user, role=Membership.Role.OWNER)
+        res = api.post(
+            "/api/auth/login/", {"phone": "0771234567", "password": "S3cure-pass-123"}, format="json"
+        )
+        assert res.status_code == 200
+        assert "access" in res.data
+
+
+class TestMe:
+    def test_me_includes_customer_profile_for_current_company(self, api, company, sent_sms):
+        request_code(api)
+        token = verify(api, last_code(sent_sms)).data["access"]
+        api.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        res = api.get("/api/auth/me/", HTTP_X_TENANT="abc")
+        assert res.status_code == 200
+        assert res.data["phone"] == "+94771234567"
+        assert res.data["customer"] is not None
+
+    def test_me_requires_auth(self, api):
+        assert api.get("/api/auth/me/").status_code == 401
+
+
+class TestSinhala:
+    def test_sms_and_errors_in_sinhala(self, api, company, sent_sms):
+        res = api.post(REQ, {"phone": "0771234567"}, HTTP_X_TENANT="abc", HTTP_ACCEPT_LANGUAGE="si", format="json")
+        assert res.data["detail"] == "කේතය යවන ලදී."
+        assert "පිවිසුම් කේතය" in sent_sms[0][1]
+
+    def test_new_customer_gets_request_language(self, api, company, sent_sms):
+        api.post(REQ, {"phone": "0771234567"}, HTTP_X_TENANT="abc", format="json")
+        api.post(
+            VERIFY,
+            {"phone": "0771234567", "code": last_code(sent_sms)},
+            HTTP_X_TENANT="abc",
+            HTTP_ACCEPT_LANGUAGE="si",
+            format="json",
+        )
+        assert User.objects.get().preferred_language == "si"
