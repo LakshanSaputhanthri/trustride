@@ -104,10 +104,13 @@ const NAV = [
   { path: "/fleet/partners", key: "partners" },
   { path: "/settings/bookings", key: "bookingSettings" },
   { path: "/website", key: "website" },
+  { path: "/payroll", key: "payroll", adminOnly: true },
+  { path: "/attendance", key: "attendance" },
+  { path: "/payslips", key: "payslips" },
 ] as const;
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const { t, lang, company, memberships, selectCompany, logout, me, href } = useAdmin();
+  const { t, lang, company, memberships, selectCompany, logout, me, href, isAdmin } = useAdmin();
   const pathname = usePathname();
   // The visible URL is /<lang>/...; the internal one is /admin/<lang>/...
   const current = pathname.replace(/^\/admin/, "").replace(new RegExp(`^/${lang}`), "") || "";
@@ -115,11 +118,11 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div lang={lang} className="flex min-h-full flex-1 flex-col bg-zinc-50">
-      <header className="border-b border-zinc-200 bg-white">
+      <header className="border-b border-zinc-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <span className="font-semibold">{company?.company_name}</span>
           <nav className="flex flex-wrap gap-1 text-sm">
-            {NAV.map((item) => {
+            {NAV.filter((item) => isAdmin || !("adminOnly" in item)).map((item) => {
               const active = item.path === "" ? rest === "" : rest.startsWith(item.path);
               return (
                 <Link

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 16:19+0530\n"
+"POT-Creation-Date: 2026-12-13 16:30+0530\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -102,7 +102,7 @@ msgstr ""
 msgid "Account details shown to customers who pay by bank transfer"
 msgstr ""
 
-#: apps/bookings/models.py:89
+#: apps/bookings/models.py:89 apps/payroll/models.py:100
 msgid "Draft"
 msgstr "කෙටුම්පත"
 
@@ -308,7 +308,9 @@ msgstr "වාහනය %(reg)s. ලබාගන්නා ස්ථානය: %(
 #, python-format
 msgid ""
 "%(company)s: new trip %(ref)s on %(when)s, vehicle %(reg)s, pickup %(place)s."
-msgstr "%(company)s: නව ගමන %(ref)s, %(when)s, වාහනය %(reg)s, ලබාගන්නා ස්ථානය %(place)s."
+msgstr ""
+"%(company)s: නව ගමන %(ref)s, %(when)s, වාහනය %(reg)s, ලබාගන්නා ස්ථානය "
+"%(place)s."
 
 #: apps/bookings/notify.py:267
 #, python-format
@@ -561,7 +563,8 @@ msgstr "රියදුරු බලපත්‍රය කල් ඉකුත්
 msgid ""
 "%(name)s's driving licence expired on %(date)s. Don't assign trips until it "
 "is renewed."
-msgstr "%(name)s ගේ රියදුරු බලපත්‍රය %(date)s දින කල් ඉකුත් විය. අලුත් කරන තුරු ගමන් පවරන්න එපා."
+msgstr ""
+"%(name)s ගේ රියදුරු බලපත්‍රය %(date)s දින කල් ඉකුත් විය. අලුත් කරන තුරු ගමන් පවරන්න එපා."
 
 #: apps/drivers/services.py:107
 #, python-format
@@ -973,6 +976,151 @@ msgstr "අසාර්ථකයි"
 #: apps/payments/models.py:38
 msgid "Rejected"
 msgstr "ප්‍රතික්ෂේපිතයි"
+
+#: apps/payroll/models.py:21
+msgid "EPF employee %"
+msgstr "සේ.අ.අ. සේවක %"
+
+#: apps/payroll/models.py:22
+msgid "EPF employer %"
+msgstr "සේ.අ.අ. සේවා යෝජක %"
+
+#: apps/payroll/models.py:23
+msgid "ETF %"
+msgstr "සේ.භා.අ. %"
+
+#: apps/payroll/models.py:25
+msgid "No-pay divisor"
+msgstr "වැටුප් රහිත බෙදුම"
+
+#: apps/payroll/models.py:26
+msgid "One no-pay day deducts the monthly salary divided by this number."
+msgstr "වැටුප් රහිත එක් දිනයක් සඳහා මාසික වැටුප මෙම සංඛ්‍යාවෙන් බෙදූ මුදල අඩු කෙරේ."
+
+#: apps/payroll/models.py:28
+msgid "Employer EPF no."
+msgstr "සේවා යෝජක සේ.අ.අ. අංකය"
+
+#: apps/payroll/models.py:41
+msgid "Designation"
+msgstr "තනතුර"
+
+#: apps/payroll/models.py:42
+msgid "Monthly salary"
+msgstr "මාසික වැටුප"
+
+#: apps/payroll/models.py:43
+msgid "Pay per completed trip"
+msgstr "අවසන් කළ ගමනකට ගෙවීම"
+
+#: apps/payroll/models.py:44
+msgid "Pay per trip day"
+msgstr "ගමන් දිනකට ගෙවීම"
+
+#: apps/payroll/models.py:45
+msgid "EPF / ETF"
+msgstr "සේ.අ.අ. / සේ.භා.අ."
+
+#: apps/payroll/models.py:46
+msgid "EPF no."
+msgstr "සේ.අ.අ. අංකය"
+
+#: apps/payroll/models.py:51
+msgid "On payroll"
+msgstr "වැටුප් ලේඛනයේ"
+
+#: apps/payroll/models.py:69
+msgid "Counts for EPF/ETF"
+msgstr "සේ.අ.අ./සේ.භා.අ. සඳහා ගණන් ගැනේ"
+
+#: apps/payroll/models.py:69
+msgid "Tick for allowances that are part of EPF earnings."
+msgstr "සේ.අ.අ. ඉපැයීම්වලට අයත් දීමනා සඳහා සලකුණු කරන්න."
+
+#: apps/payroll/models.py:78
+msgid "Present"
+msgstr "පැමිණියා"
+
+#: apps/payroll/models.py:79
+msgid "Half day"
+msgstr "අර්ධ දිනය"
+
+#: apps/payroll/models.py:80
+msgid "Absent (no pay)"
+msgstr "නොපැමිණියා (වැටුප් රහිත)"
+
+#: apps/payroll/models.py:81
+msgid "Leave (paid)"
+msgstr "නිවාඩු (වැටුප් සහිත)"
+
+#: apps/payroll/models.py:101
+msgid "Finalized"
+msgstr "අවසන් කළා"
+
+#: apps/payroll/serializers.py:13
+msgid "Choose a person who works for this company."
+msgstr "මෙම සමාගමේ සේවය කරන පුද්ගලයෙකු තෝරන්න."
+
+#: apps/payroll/serializers.py:53
+msgid "The person can't be changed."
+msgstr "පුද්ගලයා වෙනස් කළ නොහැක."
+
+#: apps/payroll/serializers.py:56
+msgid "This person already has pay details."
+msgstr "මෙම පුද්ගලයාට දැනටමත් වැටුප් විස්තර ඇත."
+
+#: apps/payroll/services.py:103
+msgid "This payroll is finalized and can't be changed."
+msgstr "මෙම වැටුප් ලේඛනය අවසන් කර ඇති බැවින් වෙනස් කළ නොහැක."
+
+#: apps/payroll/services.py:128
+msgid "You can't run payroll for a future month."
+msgstr "ඉදිරි මාසයක් සඳහා වැටුප් ගණනය කළ නොහැක."
+
+#: apps/payroll/services.py:130
+msgid "Payroll for this month already exists."
+msgstr "මෙම මාසයේ වැටුප් දැනටමත් ඇත."
+
+#: apps/payroll/services.py:169
+msgid "Deductions are more than the earnings."
+msgstr "අඩු කිරීම් ඉපැයීම්වලට වඩා වැඩිය."
+
+#: apps/payroll/services.py:179
+msgid "There are no payslips in this payroll."
+msgstr "මෙම වැටුප් ලේඛනයේ වැටුප් පත්‍රිකා නැත."
+
+#: apps/payroll/services.py:191
+#, python-format
+msgid "Your payslip for %(period)s is ready"
+msgstr "ඔබගේ %(period)s වැටුප් පත්‍රිකාව සූදානම්"
+
+#: apps/payroll/services.py:205
+msgid "Finalize the payroll before marking payments."
+msgstr "ගෙවීම් සලකුණු කිරීමට පෙර වැටුප් ලේඛනය අවසන් කරන්න."
+
+#: apps/payroll/views.py:88
+msgid "Use the attendance sheet."
+msgstr "පැමිණීම් පත්‍රිකාව භාවිතා කරන්න."
+
+#: apps/payroll/views.py:97
+msgid "You can't mark attendance for a future date."
+msgstr "ඉදිරි දිනයක් සඳහා පැමිණීම සලකුණු කළ නොහැක."
+
+#: apps/payroll/views.py:101
+msgid "Payroll for this month is finalized."
+msgstr "මෙම මාසයේ වැටුප් අවසන් කර ඇත."
+
+#: apps/payroll/views.py:105
+msgid "Add pay details for this person first."
+msgstr "පළමුව මෙම පුද්ගලයාට වැටුප් විස්තර එක් කරන්න."
+
+#: apps/payroll/views.py:174
+msgid "A finalized payroll can't be deleted."
+msgstr "අවසන් කළ වැටුප් ලේඛනයක් මැකිය නොහැක."
+
+#: apps/payroll/views.py:232
+msgid "Choose bank transfer, cash or cheque."
+msgstr "බැංකු මාරුව, මුදල් හෝ චෙක්පත තෝරන්න."
 
 #: apps/sites/models.py:11
 msgid "Use a colour like #0f766e."

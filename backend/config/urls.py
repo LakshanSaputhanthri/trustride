@@ -13,6 +13,7 @@ from apps.fleet.urls import public_urlpatterns as fleet_public
 from apps.notifications.views import NotificationViewSet
 from apps.payments import views as payments
 from apps.drivers import urls as driver_urls
+from apps.payroll import urls as payroll_urls
 from apps.sites import urls as site_urls
 
 
@@ -37,6 +38,7 @@ api = [
     path("", include(site_urls.urlpatterns)),
     path("", include(driver_urls.urlpatterns)),
     path("driver/", include(driver_urls.driver_urlpatterns)),
+    path("", include(payroll_urls.urlpatterns)),
     path("my/", include(booking_urls.customer_urlpatterns)),
     path("", include(booking_urls.admin_urlpatterns)),
     path("payments/payhere/notify/", payments.payhere_notify, name="payhere-notify"),

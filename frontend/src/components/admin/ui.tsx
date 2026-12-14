@@ -28,14 +28,17 @@ export function LinkButton({ tone = "primary", className, ...props }: ComponentP
 }
 
 const inputCls =
-  "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 disabled:bg-zinc-100";
+  "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 disabled:bg-zinc-100";
+
+// Full width unless the caller sets a width (w-*) of its own.
+const widthOf = (className?: string) => (className && /(^|\s)w-/.test(className) ? null : "w-full");
 
 export function Input(props: ComponentProps<"input">) {
-  return <input {...props} className={cx(inputCls, props.className)} />;
+  return <input {...props} className={cx(inputCls, widthOf(props.className), props.className)} />;
 }
 
 export function Textarea(props: ComponentProps<"textarea">) {
-  return <textarea rows={3} {...props} className={cx(inputCls, props.className)} />;
+  return <textarea rows={3} {...props} className={cx(inputCls, widthOf(props.className), props.className)} />;
 }
 
 export function Select({
@@ -45,7 +48,7 @@ export function Select({
 }: ComponentProps<"select"> & { options: Record<string, string> | [string, string][]; placeholder?: string }) {
   const entries = Array.isArray(options) ? options : Object.entries(options);
   return (
-    <select {...props} className={cx(inputCls, props.className)}>
+    <select {...props} className={cx(inputCls, widthOf(props.className), props.className)}>
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {entries.map(([value, label]) => (
         <option key={value} value={value}>

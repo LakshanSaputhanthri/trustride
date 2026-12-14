@@ -118,6 +118,14 @@ cd frontend && pnpm lint && pnpm build
 - **Rules:** a driver can't be assigned a trip on a leave day or after their licence expires, and leave can't be added over an assigned trip. Licence expiry alerts go to owners, managers and the driver through the daily fleet-alert task.
 - **Notifications:** drivers get an in-app notice and an SMS, in their own language, when a trip is assigned, moved to another driver or cancelled. No Firebase or push service is needed. Browser push (web push with VAPID keys, no Firebase account) can be added later.
 
+## Payroll
+
+- **Pay details** (Payroll → Pay details, owners and managers only): any team member can be paid a monthly salary, a rate per completed trip, a rate per trip day, or any mix, plus fixed monthly allowances. EPF/ETF is switched on per person, and each allowance can count towards EPF. Bank details are kept for the transfer list.
+- **Attendance** (all office staff): a daily sheet. Unmarked days count as present. An absent day deducts monthly salary ÷ the no-pay divisor (30 by default); a half day deducts half of that. The sheet shows who is on a trip or on driver leave.
+- **Monthly run:** "Calculate" builds a draft payslip for everyone on payroll from pay details, attendance and the trips they finished that month (by completion time, Sri Lanka time). In a draft you can add extra earnings or deductions (overtime, bonus, salary advance) and recalculate; extra lines are kept. **Finalize** locks the month and notifies each person; then payslips can be marked paid. The run page shows EPF (8% + 12%) and ETF (3%) totals for remittance, and **Download CSV** gives the list for the bank transfer (it opens in Excel with Sinhala names intact).
+- **Payslips:** staff see theirs under *My payslips* in the admin portal; drivers see theirs in the driver portal. Account numbers are shown only as their last 4 digits. **Print / Save as PDF** uses the browser's print dialog, which renders Sinhala correctly without server-side fonts.
+- Rates (EPF/ETF %, no-pay divisor, employer EPF no.) are under Payroll → Settings. A run copies the rates when it is calculated, so later changes don't alter finalized payslips.
+
 ## Translations
 - Frontend text: `frontend/src/lib/i18n/dictionaries/{en,si}.ts`
 - Backend text (SMS, emails, API errors): `backend/locale/si/LC_MESSAGES/django.po`, then

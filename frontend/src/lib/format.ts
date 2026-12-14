@@ -53,3 +53,11 @@ export function isoToLocalInput(iso: string): string {
   const d = new Date(new Date(iso).getTime() + 5.5 * 3600 * 1000);
   return d.toISOString().slice(0, 16);
 }
+
+export function formatMonth(year: number, month: number, locale = "en"): string {
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(locale === "si" ? "si-LK" : "en-GB", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}

@@ -21,6 +21,7 @@ export function DriverApp({ children }: { children: React.ReactNode }) {
 const TABS = [
   { path: "", key: "trips", icon: "🚗" },
   { path: "/leave", key: "leave", icon: "🗓️" },
+  { path: "/payslips", key: "payslips", icon: "🧾" },
   { path: "/profile", key: "profile", icon: "👤" },
 ] as const;
 
@@ -32,7 +33,7 @@ function DriverShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div lang={lang} className="flex min-h-full flex-1 flex-col bg-zinc-50">
-      <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white">
+      <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-4 py-3">
           <div className="min-w-0">
             <p className="truncate font-semibold">{company?.company_name}</p>
@@ -48,9 +49,9 @@ function DriverShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-lg flex-1 px-4 pb-24 pt-4">{children}</main>
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto grid max-w-lg grid-cols-3">
+      <main className="mx-auto w-full max-w-lg flex-1 px-4 pb-24 pt-4 print:max-w-none print:p-0">{children}</main>
+      <nav className="fixed inset-x-0 bottom-0 z-10 border-t print:hidden border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto grid max-w-lg grid-cols-4">
           {TABS.map((tab) => (
             <Link
               key={tab.key}

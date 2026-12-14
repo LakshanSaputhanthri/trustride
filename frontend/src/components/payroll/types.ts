@@ -1,0 +1,38 @@
+export type Line = { name: string; amount_cents: number; epf?: boolean; kind?: "earning" | "deduction" };
+
+export type Payslip = {
+  id: number;
+  run: number;
+  run_status: "draft" | "finalized";
+  user: number;
+  period: { year: number; month: number };
+  company_name: string;
+  employer_epf_no: string;
+  employee_name: string;
+  designation: string;
+  epf_no: string;
+  bank_name: string;
+  account_no: string;
+  basic_cents: number;
+  no_pay_days: string;
+  no_pay_cents: number;
+  trips_count: number;
+  trip_rate_cents: number;
+  trip_pay_cents: number;
+  trip_days: number;
+  day_rate_cents: number;
+  day_pay_cents: number;
+  allowances: Line[];
+  adjustments: Line[];
+  epf_etf: boolean;
+  gross_cents: number;
+  epf_base_cents: number;
+  epf_employee_cents: number;
+  epf_employer_cents: number;
+  etf_cents: number;
+  deductions_cents: number;
+  net_cents: number;
+  paid_at: string | null;
+  paid_method: string;
+  paid_ref: string;
+};
