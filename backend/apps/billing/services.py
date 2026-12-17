@@ -3,11 +3,11 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from apps.companies.models import Company
+from apps.companies.models import Company, Suspension
 from apps.fleet.models import Vehicle
 from apps.notifications.models import Notification
 from apps.notifications.services import company_admins, notify
@@ -44,12 +44,27 @@ def vehicles_for_month(company, year: int, month: int) -> int:
     return row.count if row else billable_vehicles(company)
 
 
-def billable_until(company, last: date) -> date:
-    """Last day to charge for: the day before a suspension that started this month."""
-    if company.status == Company.Status.SUSPENDED and company.suspended_at:
-        stop = timezone.localdate(company.suspended_at) - timedelta(days=1)
-        return min(stop, last)
-    return last
+def billable_periods(company, start: date, last: date) -> list[tuple[date, date]]:
+    """The days from start to last that the company was not suspended, as (from, to) ranges.
+    The day a suspension starts is not billed; the day it ends (restored) is."""
+    periods = [(start, last)] if start <= last else []
+    tz = timezone.get_current_timezone()
+    for sus in Suspension.objects.filter(company=company, started_at__lt=datetime.combine(last + timedelta(days=1), time.min, tz)):
+        off_from = timezone.localdate(sus.started_at)
+        off_to = timezone.localdate(sus.ended_at) - timedelta(days=1) if sus.ended_at else last
+        if off_to < start or off_from > last or off_to < off_from:
+            continue
+        kept = []
+        for a, b in periods:
+            if off_to < a or off_from > b:
+                kept.append((a, b))
+                continue
+            if a < off_from:
+                kept.append((a, off_from - timedelta(days=1)))
+            if off_to < b:
+                kept.append((off_to + timedelta(days=1), b))
+        periods = kept
+    return periods
 
 
 def _rs(cents: int) -> str:
@@ -63,11 +78,10 @@ def plan_lines(sub: Subscription, year: int, month: int) -> list[dict]:
     first, last, start, end = month_bounds(year, month)
     month_days = (last - first).days + 1
     billable_from = max(sub.starts_on, (sub.trial_ends_on + timedelta(days=1)) if sub.trial_ends_on else sub.starts_on)
-    until = billable_until(sub.company, last)
-    if billable_from > until or until < first:
+    periods = billable_periods(sub.company, max(billable_from, first), last)
+    days = sum((b - a).days + 1 for a, b in periods)
+    if not days:
         return []
-    days = (until - max(billable_from, first)).days + 1
-    end = min(end, datetime.combine(until + timedelta(days=1), time.min, timezone.get_current_timezone()))
     share = Decimal(days) / Decimal(month_days)
     label = f"{year}-{month:02d}"
     t = sub.terms()
@@ -87,8 +101,12 @@ def plan_lines(sub: Subscription, year: int, month: int) -> list[dict]:
             }
         )
     if t["commission_percent"]:
-        from_dt = datetime.combine(billable_from, time.min, timezone.get_current_timezone())
-        trips = _completed(sub.company, max(start, from_dt), end)
+        # Only trips finished on billable (not suspended) days.
+        tz = timezone.get_current_timezone()
+        window = Q()
+        for a, b in periods:
+            window |= Q(completed_at__gte=datetime.combine(a, time.min, tz), completed_at__lt=datetime.combine(b + timedelta(days=1), time.min, tz))
+        trips = _completed(sub.company, start, end).filter(window)
         value = _sum(trips, GRAND)
         if value:
             lines.append(

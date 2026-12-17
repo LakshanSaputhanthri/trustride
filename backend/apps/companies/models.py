@@ -52,16 +52,40 @@ class Company(TimeStampedModel):
         return self.name
 
     def save(self, *args, **kwargs):
-        # Billing needs to know when a suspension started, to bill the part of the month before it.
-        if self.status == self.Status.SUSPENDED:
-            if self.suspended_at is None:
-                self.suspended_at = timezone.now()
-        else:
+        # Every suspension is recorded as a period, so billing can leave those days out
+        # even after the company is restored.
+        was_suspended = (
+            self.pk is not None
+            and Company.objects.filter(pk=self.pk, status=self.Status.SUSPENDED).exists()
+        )
+        now_suspended = self.status == self.Status.SUSPENDED
+        now = timezone.now()
+        if now_suspended and self.suspended_at is None:
+            self.suspended_at = now
+        elif not now_suspended:
             self.suspended_at = None
         if kwargs.get("update_fields") is not None and "status" in kwargs["update_fields"]:
             kwargs["update_fields"] = {*kwargs["update_fields"], "suspended_at"}
         super().save(*args, **kwargs)
+        if now_suspended and not was_suspended:
+            Suspension.objects.create(company=self, started_at=self.suspended_at)
+        elif was_suspended and not now_suspended:
+            Suspension.objects.filter(company=self, ended_at__isnull=True).update(ended_at=now)
 
     @property
     def is_operational(self):
         return self.status != self.Status.SUSPENDED
+
+
+class Suspension(models.Model):
+    """A period a company was suspended. ended_at is empty while it lasts."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="suspensions")
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-started_at"]
+
+    def __str__(self):
+        return f"{self.company} {self.started_at:%Y-%m-%d} – {self.ended_at and f'{self.ended_at:%Y-%m-%d}' or '…'}"

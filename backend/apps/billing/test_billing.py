@@ -132,7 +132,7 @@ def test_suspended_company_billed_up_to_suspension_and_can_still_pay(company, ow
     subscribe(company, plan)
     company.status = Company.Status.SUSPENDED
     company.save()
-    Company.objects.filter(pk=company.pk).update(suspended_at=datetime(2026, 12, 11, 9, tzinfo=timezone.get_current_timezone()))
+    company.suspensions.update(started_at=datetime(2026, 12, 11, 9, tzinfo=timezone.get_current_timezone()))
     assert services.run_monthly_billing(JAN_2) == 1
     inv = Invoice.objects.get()
     assert inv.lines.first().quantity == Decimal("0.32")  # Dec 1-10 = 10/31
@@ -147,6 +147,7 @@ def test_suspended_company_billed_up_to_suspension_and_can_still_pay(company, ow
     company.status = Company.Status.ACTIVE
     company.save()
     assert Company.objects.get(pk=company.pk).suspended_at is None
+    assert company.suspensions.get().ended_at is not None
 
 
 def test_vehicle_charge_uses_month_end_count(company, plan):
@@ -158,3 +159,40 @@ def test_vehicle_charge_uses_month_end_count(company, plan):
         make_vehicle(company, f"WP AC-{i}")  # added on Jan 1, before the run
     ls = lines(company)
     assert ls[1]["quantity"] == 1  # 3 - 2 included
+
+
+def test_suspended_days_not_billed_after_restore(company, plan):
+    from datetime import datetime
+
+    from django.utils import timezone
+
+    from apps.companies.models import Suspension
+
+    tz = timezone.get_current_timezone()
+    plan.commission_percent = Decimal("10")
+    plan.save()
+    subscribe(company, plan)
+    # Suspended Dec 11 (morning), restored Dec 21: Dec 11-20 (10 days) not billed.
+    Suspension.objects.create(company=company, started_at=datetime(2026, 12, 11, 9, tzinfo=tz), ended_at=datetime(2026, 12, 21, 15, tzinfo=tz))
+    # A second, still open suspension from Dec 31: that day is not billed either.
+    Suspension.objects.create(company=company, started_at=datetime(2026, 12, 31, 8, tzinfo=tz))
+    _c, ref = finished_booking(company)
+    b = Booking.objects.get(reference=ref)
+    Booking.objects.filter(pk=b.pk).update(completed_at=datetime(2026, 12, 15, 12, tzinfo=tz))  # during suspension
+    ls = lines(company)
+    assert ls[0]["quantity"] == Decimal("0.65")  # 20 of 31 days
+    assert "(20 of 31 days)" in ls[0]["description"]
+    assert all("Commission" not in x["description"] for x in ls)
+    Booking.objects.filter(pk=b.pk).update(completed_at=datetime(2026, 12, 21, 18, tzinfo=tz))  # restore day counts
+    assert any("Commission" in x["description"] for x in lines(company))
+
+
+def test_suspension_periods_recorded(company):
+    from apps.companies.models import Company
+
+    for status in ["suspended", "active", "suspended"]:
+        company.status = status
+        company.save()
+    company.save()  # saving again while suspended opens nothing new
+    periods = list(Company.objects.get(pk=company.pk).suspensions.order_by("started_at"))
+    assert len(periods) == 2 and periods[0].ended_at and periods[1].ended_at is None
