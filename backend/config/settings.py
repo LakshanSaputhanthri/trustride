@@ -162,6 +162,8 @@ OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_COOLDOWN_SECONDS = 60
 OTP_MAX_PER_PHONE_PER_DAY = 10
 # "console" prints the SMS to the log (dev); "notifylk" sends via Notify.lk.
+AUTHENTICATION_BACKENDS = ["apps.accounts.backends.PhoneBackend"]
+
 SMS_BACKEND = env("SMS_BACKEND", default="console")
 # Local testing only: every login code is this value. Ignored unless DEBUG is on and SMS
 # goes to the console, so it can never apply where real SMS are sent.

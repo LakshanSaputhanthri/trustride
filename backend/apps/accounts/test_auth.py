@@ -183,3 +183,14 @@ def test_fixed_dev_code(settings):
     settings.OTP_FIXED_CODE = ""
     _otp, code = PhoneOTP.issue("+94771234567")
     assert len(code) == 6
+
+
+def test_admin_login_accepts_local_phone(client, db):
+    User.objects.create_superuser("0770000000", password="S3cure-pass-123")
+    res = client.post("/super/login/?next=/super/", {"username": "0770000000", "password": "S3cure-pass-123"})
+    assert res.status_code == 302 and res.url == "/super/"
+    client.logout()
+    res = client.post("/super/login/", {"username": "+94770000000", "password": "S3cure-pass-123"})
+    assert res.status_code == 302
+    res = client.post("/super/login/", {"username": "0770000000", "password": "wrong"})
+    assert res.status_code == 200  # form shown again with the error
