@@ -23,6 +23,7 @@ type Summary = {
     commission_percent: string;
   } | null;
   vehicles: number;
+  suspended: boolean;
   estimate: { lines: Line[]; subtotal_cents: number };
   unpaid_count: number;
   unpaid_cents: number;
@@ -67,6 +68,12 @@ export function BillingPage() {
   return (
     <>
       <PageHeader title={bl.title} actions={s.unpaid_count ? <Badge tone="amber">{fill(bl.unpaidTotal, { amount: formatLKR(s.unpaid_cents) })}</Badge> : null} />
+      {s.suspended && (
+        <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <p className="font-semibold">{bl.suspendedTitle}</p>
+          <p className="mt-1">{s.unpaid_count ? bl.suspendedPay : bl.suspendedContact}</p>
+        </div>
+      )}
       <div className="mb-4 grid gap-4 md:grid-cols-2">
         <Card title={bl.plan}>
           {!sub ? (

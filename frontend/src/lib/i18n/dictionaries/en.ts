@@ -121,6 +121,7 @@ const en = {
     },
   },
   admin: {
+    suspended: "Suspended",
     title: "Company admin",
     loginTitle: "Staff login",
     welcome: "Welcome. Select a company to manage.",
@@ -552,6 +553,9 @@ const en = {
   },
   billing: {
     title: "Billing",
+    suspendedTitle: "Your account is suspended",
+    suspendedPay: "Your website and the rest of the admin portal are closed until it is restored. Pay the unpaid invoices below and upload the bank slip; TrustRide will restore access once payment is confirmed.",
+    suspendedContact: "Your website and the rest of the admin portal are closed until it is restored. Please contact TrustRide.",
     plan: "Your plan",
     noPlan: "No plan has been set up yet. TrustRide will contact you.",
     trialUntil: "Free trial until {date}",

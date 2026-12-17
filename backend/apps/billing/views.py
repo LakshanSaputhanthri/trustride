@@ -62,6 +62,7 @@ class BillingSummaryView(APIView):
                     ],
                     "subtotal_cents": est_total,
                 },
+                "suspended": not company.is_operational,
                 "unpaid_count": unpaid.count(),
                 "unpaid_cents": sum(i.total_cents for i in unpaid),
                 "platform": PlatformSerializer(PlatformSettings.get()).data,

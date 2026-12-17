@@ -89,6 +89,7 @@ def test_company_sees_own_issued_invoices_and_uploads_slip(company, other_compan
     assert res.status_code == 200 and res.data["has_slip"]
     summary = owner.get("/api/billing/summary/").data
     assert summary["unpaid_count"] == 1 and summary["subscription"]["plan"] == "Growth"
+    assert summary["suspended"] is False
 
 
 def test_overdue_reminders_weekly(company, owner, plan):
@@ -136,8 +137,11 @@ def test_suspended_company_billed_up_to_suspension_and_can_still_pay(company, ow
     inv = Invoice.objects.get()
     assert inv.lines.first().quantity == Decimal("0.32")  # Dec 1-10 = 10/31
     assert owner.get("/api/billing/invoices/").status_code == 200
-    assert owner.get("/api/billing/summary/").data["unpaid_count"] == 1
+    summary = owner.get("/api/billing/summary/").data
+    assert summary["unpaid_count"] == 1 and summary["suspended"] is True
     assert owner.get("/api/fleet/vehicles/").status_code == 403  # rest of the app stays closed
+    me = owner.get("/api/auth/me/").data
+    assert me["memberships"][0]["suspended"] is True
     # Suspended all of January: nothing billed for it.
     assert services.run_monthly_billing(date(2027, 2, 2)) == 0
     company.status = Company.Status.ACTIVE

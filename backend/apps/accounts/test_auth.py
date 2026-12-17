@@ -129,7 +129,7 @@ class TestStaffLogin:
         res = verify(api, last_code(sent_sms), tenant="", portal="staff")
         assert res.status_code == 200
         assert res.data["user"]["memberships"] == [
-            {"company_slug": "abc", "company_name": "ABC Rentals", "role": "driver"}
+            {"company_slug": "abc", "company_name": "ABC Rentals", "role": "driver", "suspended": False}
         ]
 
     def test_password_login_accepts_local_phone(self, api, company):

@@ -92,7 +92,7 @@ export type PublicSite = SiteTexts & {
   faqs: SiteFaq[];
 };
 
-export type Membership = { company_slug: string; company_name: string; role: string };
+export type Membership = { company_slug: string; company_name: string; role: string; suspended?: boolean };
 export type Me = {
   id: number;
   phone: string;

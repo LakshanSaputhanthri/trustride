@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { OtpLoginForm } from "@/components/otp-login-form";
@@ -86,7 +86,10 @@ function CompanyPicker() {
               className="flex w-full items-center justify-between rounded-lg border border-zinc-300 px-4 py-3 text-left hover:bg-zinc-50"
             >
               <span className="font-medium">{m.company_name}</span>
-              <span className="text-sm text-zinc-500">{m.role}</span>
+              <span className="flex items-center gap-2 text-sm text-zinc-500">
+                {m.suspended && <Badge tone="red">{t.admin.suspended}</Badge>}
+                {m.role}
+              </span>
             </button>
           </li>
         ))}
@@ -118,6 +121,13 @@ function Shell({ children }: { children: React.ReactNode }) {
   // The visible URL is /<lang>/...; the internal one is /admin/<lang>/...
   const current = pathname.replace(/^\/admin/, "").replace(new RegExp(`^/${lang}`), "") || "";
   const rest = current;
+  // A suspended company can only reach Billing, to pay what it owes.
+  const suspended = !!company?.suspended;
+  const blocked = suspended && !rest.startsWith("/billing");
+  const router = useRouter();
+  useEffect(() => {
+    if (blocked) router.replace(href("/billing"));
+  }, [blocked, router, href]);
 
   return (
     <div lang={lang} className="flex min-h-full flex-1 flex-col bg-zinc-50">
@@ -125,7 +135,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <span className="font-semibold">{company?.company_name}</span>
           <nav className="flex flex-wrap gap-1 text-sm">
-            {NAV.filter((item) => isAdmin || !("adminOnly" in item)).map((item) => {
+            {NAV.filter((item) => (suspended ? item.key === "billing" : isAdmin || !("adminOnly" in item))).map((item) => {
               const active = item.path === "" ? rest === "" : rest.startsWith(item.path);
               return (
                 <Link
@@ -139,7 +149,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
-            <NotificationBell />
+            {!suspended && <NotificationBell />}
             <LanguageSwitcher current={(isLocale(lang) ? lang : "en") as Locale} path={rest} />
             {memberships.length > 1 && (
               <Button tone="ghost" onClick={() => selectCompany(null)}>
@@ -153,7 +163,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{blocked ? <Loading /> : children}</main>
     </div>
   );
 }

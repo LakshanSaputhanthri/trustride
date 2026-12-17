@@ -43,10 +43,14 @@ class PasswordLoginSerializer(TokenObtainPairSerializer):
 class MembershipSerializer(serializers.ModelSerializer):
     company_slug = serializers.CharField(source="company.slug")
     company_name = serializers.CharField(source="company.name")
+    suspended = serializers.SerializerMethodField()
 
     class Meta:
         model = Membership
-        fields = ["company_slug", "company_name", "role"]
+        fields = ["company_slug", "company_name", "role", "suspended"]
+
+    def get_suspended(self, m) -> bool:
+        return not m.company.is_operational
 
 
 class CustomerSerializer(serializers.ModelSerializer):
@@ -64,5 +68,13 @@ class MeSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "phone", "memberships"]
 
     def get_memberships(self, user):
-        qs = user.memberships.filter(is_active=True, company__status__in=["trial", "active"])
+        # Owners and managers still see a suspended company, so they can reach its billing.
+        from django.db.models import Q
+
+        from apps.accounts.permissions import ADMIN_ROLES
+        from apps.companies.models import Company
+
+        qs = user.memberships.filter(is_active=True).filter(
+            ~Q(company__status=Company.Status.SUSPENDED) | Q(role__in=ADMIN_ROLES)
+        )
         return MembershipSerializer(qs.select_related("company"), many=True).data
