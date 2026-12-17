@@ -153,7 +153,7 @@ class CustomerBookingViewSet(
         return (
             Booking.objects.for_company(self.request.company)
             .filter(customer=self.request.customer)
-            .select_related("vehicle", "driver")
+            .select_related("vehicle", "driver", "review")
             .prefetch_related("payments", "vehicle__photos")
             .order_by("-created_at")
         )
@@ -210,6 +210,17 @@ class CustomerBookingViewSet(
         booking = self.get_object()
         with ServiceErrors():
             services.cancel(booking, user=request.user, reason=str(request.data.get("reason", ""))[:300], by_customer=True)
+        return self._out(booking)
+
+    @action(detail=True, methods=["post"])
+    def review(self, request, reference=None):
+        from apps.feedback.serializers import ReviewInputSerializer
+        from apps.feedback.services import submit_review
+
+        ser = ReviewInputSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        booking = self.get_object()
+        submit_review(booking, **ser.validated_data)
         return self._out(booking)
 
 

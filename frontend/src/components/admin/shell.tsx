@@ -104,9 +104,12 @@ const NAV = [
   { path: "/fleet/partners", key: "partners" },
   { path: "/settings/bookings", key: "bookingSettings" },
   { path: "/website", key: "website" },
+  { path: "/reviews", key: "reviews" },
+  { path: "/reports", key: "reports", adminOnly: true },
   { path: "/payroll", key: "payroll", adminOnly: true },
   { path: "/attendance", key: "attendance" },
   { path: "/payslips", key: "payslips" },
+  { path: "/billing", key: "billing", adminOnly: true },
 ] as const;
 
 function Shell({ children }: { children: React.ReactNode }) {

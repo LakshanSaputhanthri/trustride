@@ -20,16 +20,21 @@ def tenant_slug_from_request(request):
 
 
 class TenantMiddleware:
-    """Sets request.company to the operational Company for this request, or None."""
+    """Sets request.company to the operational Company for this request, or None.
+
+    request.tenant is the Company whatever its status, for the few views a suspended
+    company must still reach (its TrustRide invoices)."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         request.company = None
+        request.tenant = None
         slug = tenant_slug_from_request(request)
         if slug:
             company = Company.objects.filter(slug=slug).first()
+            request.tenant = company
             if company and company.is_operational:
                 request.company = company
         return self.get_response(request)

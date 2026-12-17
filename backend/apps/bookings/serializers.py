@@ -119,6 +119,8 @@ class CustomerBookingSerializer(_BookingBase):
     can_pay = serializers.SerializerMethodField()
     can_edit = serializers.SerializerMethodField()
     can_cancel = serializers.SerializerMethodField()
+    review = serializers.SerializerMethodField()
+    can_review = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -126,8 +128,15 @@ class CustomerBookingSerializer(_BookingBase):
             "reference", "status", "status_display", "vehicle", "with_driver", "driver",
             "start_at", "end_at", "pickup_location", "dropoff_location", "customer_note",
             *_BookingBase.PRICE_FIELDS,
-            "hold_until", "payments", "can_pay", "can_edit", "can_cancel", "created_at",
+            "hold_until", "payments", "can_pay", "can_edit", "can_cancel", "review", "can_review", "created_at",
         ]
+
+    def get_review(self, obj):
+        r = getattr(obj, "review", None)
+        return {"rating": r.rating, "comment": r.comment, "reply": r.reply} if r else None
+
+    def get_can_review(self, obj):
+        return obj.status == S.COMPLETED and getattr(obj, "review", None) is None
 
     def get_payments(self, obj):
         return PaymentSerializer(obj.payments.all(), many=True).data

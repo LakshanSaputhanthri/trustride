@@ -351,6 +351,7 @@ def payhere_result(payment: Payment, *, succeeded: bool, gateway_ref: str, paylo
     payment.gateway_ref = gateway_ref
     if succeeded:
         payment.status = Payment.Status.SUCCEEDED
+        payment.received_at = timezone.now()
         payment.save()
         _on_payment_received(booking)
     else:
@@ -396,6 +397,7 @@ def review_payment(payment: Payment, *, approve: bool, user, note: str = "") -> 
     payment.note = note
     if approve:
         payment.status = Payment.Status.SUCCEEDED
+        payment.received_at = payment.reviewed_at
         payment.save()
         if booking.needs_attention and booking.status == S.PAYMENT_REVIEW:
             booking.needs_attention = False
@@ -438,6 +440,7 @@ def record_payment(booking: Booking, *, kind: str, method: str, amount_cents: in
         kind=kind,
         method=method,
         status=Payment.Status.SUCCEEDED,
+        received_at=timezone.now(),
         amount_cents=amount_cents,
         recorded_by=user,
         note=note,

@@ -41,6 +41,9 @@ INSTALLED_APPS = [
     "apps.sites",
     "apps.drivers",
     "apps.payroll",
+    "apps.feedback",
+    "apps.reports",
+    "apps.billing",
 ]
 
 MIDDLEWARE = [
@@ -198,6 +201,18 @@ CELERY_BEAT_SCHEDULE = {
     "fleet-alerts-daily": {
         "task": "apps.fleet.tasks.send_fleet_alerts",
         "schedule": crontab(hour=7, minute=0),  # 7am Colombo time
+    },
+    "billing-monthly": {
+        "task": "apps.billing.tasks.monthly_billing",
+        "schedule": crontab(day_of_month=1, hour=3, minute=0),
+    },
+    "billing-vehicle-counts-daily": {
+        "task": "apps.billing.tasks.record_vehicle_counts",
+        "schedule": crontab(hour=23, minute=50),  # month's last run = month-end count
+    },
+    "billing-overdue-daily": {
+        "task": "apps.billing.tasks.overdue_reminders",
+        "schedule": crontab(hour=9, minute=0),
     },
 }
 

@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import TimeStampedModel
@@ -33,6 +34,7 @@ class Company(TimeStampedModel):
         help_text=_("Subdomain for the company website, e.g. 'abc' for abc.trustride.lk"),
     )
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.TRIAL)
+    suspended_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     phone = models.CharField(max_length=20, blank=True)
     email = models.EmailField(blank=True)
@@ -48,6 +50,17 @@ class Company(TimeStampedModel):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        # Billing needs to know when a suspension started, to bill the part of the month before it.
+        if self.status == self.Status.SUSPENDED:
+            if self.suspended_at is None:
+                self.suspended_at = timezone.now()
+        else:
+            self.suspended_at = None
+        if kwargs.get("update_fields") is not None and "status" in kwargs["update_fields"]:
+            kwargs["update_fields"] = {*kwargs["update_fields"], "suspended_at"}
+        super().save(*args, **kwargs)
 
     @property
     def is_operational(self):

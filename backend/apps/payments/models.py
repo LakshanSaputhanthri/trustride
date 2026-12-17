@@ -56,6 +56,7 @@ class Payment(TenantScopedModel):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     reviewed_at = models.DateTimeField(null=True, blank=True)
+    received_at = models.DateTimeField(null=True, blank=True, db_index=True, help_text=_("When the money was received"))
     note = models.CharField(max_length=300, blank=True)
 
     class Meta:

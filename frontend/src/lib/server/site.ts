@@ -1,6 +1,6 @@
 import { cache } from "react";
 
-import { api, ApiError, type Page, type PublicSite, type PublicVehicle } from "@/lib/api";
+import { api, ApiError, type Page, type PublicReviews, type PublicSite, type PublicVehicle } from "@/lib/api";
 
 /** Website content for a company, or null if unknown/suspended. Memoised per request. */
 export const getSite = cache(async (tenant: string): Promise<PublicSite | null> => {
@@ -24,5 +24,15 @@ export async function getVehicle(tenant: string, id: string): Promise<PublicVehi
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return null;
     throw err;
+  }
+}
+
+/** Published (4-5 star) reviews for the website. Optional: a failure shows no reviews, not an error page. */
+export async function getReviews(tenant: string): Promise<PublicReviews> {
+  try {
+    return await api<PublicReviews>("/public/reviews/", { tenant });
+  } catch (err) {
+    console.error("reviews unavailable", err);
+    return { average: null, count: 0, results: [] };
   }
 }

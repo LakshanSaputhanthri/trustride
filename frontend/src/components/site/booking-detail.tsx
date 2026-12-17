@@ -10,6 +10,7 @@ import { bff } from "@/lib/bff";
 import { formatDateTime, formatLKR } from "@/lib/format";
 import { fill, type Dictionary } from "@/lib/i18n";
 
+import { Stars } from "./home-sections";
 import { STATUS_TONE, type CustomerBooking } from "./types";
 
 const DEV_PAYMENTS = process.env.NEXT_PUBLIC_DEV_PAYMENTS === "1";
@@ -266,6 +267,8 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
         </Card>
       )}
 
+      {(booking.can_review || booking.review) && <ReviewCard booking={booking} t={t} lang={lang} onSaved={setBooking} />}
+
       {booking.can_cancel && (
         <div className="flex flex-col items-start gap-1">
           <Button tone="danger" disabled={busy} onClick={cancel}>
@@ -311,5 +314,94 @@ function ProfileForm({ t, lang, onSaved }: { t: Dictionary; lang: string; onSave
       <Button tone="brand" type="submit">{t.booking.save}</Button>
       {error && <p className="w-full text-sm text-red-600">{error}</p>}
     </form>
+  );
+}
+
+function ReviewCard({
+  booking,
+  t,
+  lang,
+  onSaved,
+}: {
+  booking: CustomerBooking;
+  t: Dictionary;
+  lang: string;
+  onSaved: (b: CustomerBooking) => void;
+}) {
+  const b = t.booking;
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await bff<CustomerBooking>(`/my/bookings/${booking.reference}/review/`, {
+        method: "POST",
+        body: { rating, comment },
+        locale: lang,
+      });
+      setSent(true);
+      onSaved(res);
+    } catch (err) {
+      const r = apiErrors(err, t.auth.genericError);
+      setError(Object.values(r.fields)[0] ?? r.general);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (booking.review) {
+    return (
+      <Card title={b.yourReview}>
+        {sent && <p className="mb-2 text-sm text-green-700">{b.rateThanks}</p>}
+        <Stars rating={booking.review.rating} className="text-xl" />
+        {booking.review.comment && <p className="mt-2 whitespace-pre-line text-zinc-700">{booking.review.comment}</p>}
+        {booking.review.reply && (
+          <p className="mt-3 rounded-lg bg-zinc-50 p-3 text-sm text-zinc-600">
+            <span className="font-medium">{t.site.replyFrom}</span> {booking.review.reply}
+          </p>
+        )}
+      </Card>
+    );
+  }
+  return (
+    <Card title={b.rateTitle}>
+      <p className="mb-3 text-sm text-zinc-600">{b.rateHint}</p>
+      <div className="mb-3 flex gap-1" role="radiogroup" aria-label={b.rateTitle}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={rating === n}
+            aria-label={`${n}/5`}
+            onClick={() => setRating(n)}
+            className={`text-3xl leading-none ${n <= rating ? "brand-text" : "text-zinc-300"}`}
+          >
+            ★
+          </button>
+        ))}
+      </div>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">{b.rateComment}</span>
+        <textarea
+          rows={3}
+          maxLength={1000}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          className="rounded-lg border border-zinc-300 px-3 py-2"
+        />
+      </label>
+      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+      <div className="mt-3">
+        <Button tone="brand" disabled={busy || rating === 0} onClick={() => void send()}>
+          {b.rateSend}
+        </Button>
+      </div>
+    </Card>
   );
 }

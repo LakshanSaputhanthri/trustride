@@ -1,5 +1,5 @@
-import type { PublicSite, PublicVehicle } from "@/lib/api";
-import type { Dictionary } from "@/lib/i18n";
+import type { PublicReviews, PublicSite, PublicVehicle } from "@/lib/api";
+import { type Dictionary, fill } from "@/lib/i18n";
 import { pick, whatsappLink } from "@/lib/site-theme";
 
 import { SiteIcon } from "./icons";
@@ -112,6 +112,48 @@ export function HighlightsSection({ site, lang, t }: Props) {
             </div>
           ))}
         </div>
+      </div>
+    </section>
+  );
+}
+
+export function Stars({ rating, className = "" }: { rating: number; className?: string }) {
+  return (
+    <span className={`brand-text tracking-tight ${className}`} aria-label={`${rating}/5`}>
+      {"★".repeat(Math.round(rating))}
+      <span className="text-zinc-300">{"★".repeat(5 - Math.round(rating))}</span>
+    </span>
+  );
+}
+
+export function ReviewsSection({ reviews, t }: { reviews: PublicReviews; t: Dictionary }) {
+  if (reviews.count === 0) return null;
+  return (
+    <section className="mx-auto w-full max-w-6xl px-6 py-14">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
+        <h2 className="text-2xl font-semibold">{t.site.reviewsTitle}</h2>
+        {reviews.average !== null && (
+          <p className="flex items-center gap-2 text-sm text-zinc-600">
+            <Stars rating={reviews.average} className="text-lg" />
+            {fill(t.site.reviewsAverage, { avg: reviews.average.toFixed(1), n: reviews.count })}
+          </p>
+        )}
+      </div>
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {reviews.results.map((r) => (
+          <figure key={r.id} className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-5">
+            <Stars rating={r.rating} />
+            {r.comment && <blockquote className="whitespace-pre-line text-zinc-700">“{r.comment}”</blockquote>}
+            <figcaption className="mt-auto text-sm text-zinc-500">
+              {r.name || t.site.customer} · {r.vehicle}
+            </figcaption>
+            {r.reply && (
+              <p className="rounded-lg bg-zinc-50 p-3 text-sm text-zinc-600">
+                <span className="font-medium">{t.site.replyFrom}</span> {r.reply}
+              </p>
+            )}
+          </figure>
+        ))}
       </div>
     </section>
   );

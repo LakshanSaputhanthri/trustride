@@ -126,6 +126,19 @@ cd frontend && pnpm lint && pnpm build
 - **Payslips:** staff see theirs under *My payslips* in the admin portal; drivers see theirs in the driver portal. Account numbers are shown only as their last 4 digits. **Print / Save as PDF** uses the browser's print dialog, which renders Sinhala correctly without server-side fonts.
 - Rates (EPF/ETF %, no-pay divisor, employer EPF no.) are under Payroll → Settings. A run copies the rates when it is calculated, so later changes don't alter finalized payslips.
 
+## Reviews, reports and platform billing
+
+- **Reviews:** after a trip is complete the customer can rate it (1–5 stars) from *My bookings*. 4–5 star reviews go on the website automatically (switch this off under Reviews to approve each one). Lower ratings never appear publicly; the database itself refuses to publish them. A 1–2 star review emails the owners and managers. Owners and managers can reply (the reply shows under the review) or hide any review. The website shows only a short name ("Nimal S.").
+- **Reports** (owners and managers, by month):
+  - *Overview:* money earned from finished trips (final price incl. extra km and charges), cash received less refunds, unpaid balances, bookings, website share, average rating, and a 12-month trend.
+  - *Vehicles:* trips, days rented, share of the month rented, earnings, and the partner owner's share against yours.
+  - *Partner payouts:* what you owe each vehicle owner (percentage of earnings, or a fixed monthly amount prorated for part months), with a CSV.
+- **Platform billing** (set up by the platform in Django admin → Platform billing):
+  - A *plan* combines a monthly fee, a fee per vehicle above an included number, and a commission % on finished trips; any part can be 0. A company's *subscription* picks a plan, can override any figure, has a trial end date, or is set to *manual* (you type invoice lines) or *free*.
+  - On the 1st of each month a task bills last month (prorated for trials and part months), numbers the invoices (TR-2026-0001…) and notifies the company. Set "auto issue" off in Platform settings to review drafts first.
+  - Companies see their plan, this month's estimate and invoices under *Billing*, and can upload a bank slip. You mark invoices paid in Django admin. Overdue invoices remind the company weekly. Suspending a company (Companies → status) takes its site and portals offline.
+  - Tax (e.g. VAT) and the bank details printed on invoices are in Platform settings.
+
 ## Translations
 - Frontend text: `frontend/src/lib/i18n/dictionaries/{en,si}.ts`
 - Backend text (SMS, emails, API errors): `backend/locale/si/LC_MESSAGES/django.po`, then

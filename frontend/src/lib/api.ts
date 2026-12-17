@@ -135,3 +135,6 @@ export type PublicBookingSettings = {
   bank_transfer_details: string;
   payhere_enabled: boolean;
 };
+
+export type PublicReview = { id: number; name: string; rating: number; comment: string; reply: string; vehicle: string; created_at: string };
+export type PublicReviews = { average: number | null; count: number; results: PublicReview[] };

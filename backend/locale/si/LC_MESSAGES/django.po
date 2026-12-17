@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 16:30+0530\n"
+"POT-Creation-Date: 2026-12-14 07:55+0530\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -78,6 +78,120 @@ msgstr "මෙම දුරකථන අංකයට කාර්ය මණ්�
 msgid "Account disabled."
 msgstr "ගිණුම අක්‍රීය කර ඇත."
 
+#: apps/billing/apps.py:8
+msgid "Platform billing"
+msgstr "වේදිකා බිල්පත්"
+
+#: apps/billing/models.py:27
+msgid "e.g. VAT. Leave empty for no tax."
+msgstr "උදා. VAT. බද්දක් නැත්නම් හිස්ව තබන්න."
+
+#: apps/billing/models.py:30
+msgid "Bank account details shown on invoices"
+msgstr "ඉන්වොයිසිවල පෙන්වන බැංකු ගිණුම් විස්තර"
+
+#: apps/billing/models.py:33
+msgid "Issue monthly invoices automatically on the 1st"
+msgstr "සෑම මසකම 1 වන දින මාසික ඉන්වොයිසි ස්වයංක්‍රීයව නිකුත් කරන්න"
+
+#: apps/billing/models.py:51
+msgid "Vehicles covered by the monthly fee"
+msgstr "මාසික ගාස්තුවට ඇතුළත් වාහන"
+
+#: apps/billing/models.py:52
+msgid "Per vehicle above the included number"
+msgstr "ඇතුළත් ගණනට වැඩි සෑම වාහනයකටම"
+
+#: apps/billing/models.py:55
+msgid "Percentage of finished trip value"
+msgstr "අවසන් වූ ගමන් වටිනාකමේ ප්‍රතිශතය"
+
+#: apps/billing/models.py:68
+msgid "From plan"
+msgstr "සැලැස්මෙන්"
+
+#: apps/billing/models.py:69
+msgid "Manual invoices only"
+msgstr "අතින් සාදන ඉන්වොයිසි පමණි"
+
+#: apps/billing/models.py:70
+msgid "Free (no invoices)"
+msgstr "නොමිලේ (ඉන්වොයිසි නැත)"
+
+#: apps/billing/models.py:76
+msgid "No charges up to and including this day"
+msgstr "මෙම දිනය ඇතුළුව දක්වා ගාස්තු නැත"
+
+#: apps/billing/models.py:106 apps/bookings/models.py:89
+#: apps/payroll/models.py:100
+msgid "Draft"
+msgstr "කෙටුම්පත"
+
+#: apps/billing/models.py:107
+msgid "Issued"
+msgstr "නිකුත් කළා"
+
+#: apps/billing/models.py:108
+msgid "Paid"
+msgstr "ගෙවා ඇත"
+
+#: apps/billing/models.py:109 apps/bookings/models.py:96
+#: apps/payments/models.py:39
+msgid "Cancelled"
+msgstr "අවලංගුයි"
+
+#: apps/billing/models.py:112
+msgid "Given when issued"
+msgstr "නිකුත් කරන විට ලබා දේ"
+
+#: apps/billing/services.py:42
+#, python-format
+msgid "Subscription %(plan)s, %(period)s"
+msgstr "දායකත්වය %(plan)s, %(period)s"
+
+#: apps/billing/services.py:44
+#, python-format
+msgid "(%(days)s of %(total)s days)"
+msgstr "(දින %(total)s න් %(days)s)"
+
+#: apps/billing/services.py:50
+#, python-format
+msgid "Vehicles above %(n)s included"
+msgstr "ඇතුළත් %(n)s ට වැඩි වාහන"
+
+#: apps/billing/services.py:62
+#, python-format
+msgid "Commission %(pct)s%% on finished trips (%(n)s trips, %(value)s)"
+msgstr "අවසන් වූ ගමන් සඳහා කොමිස් %(pct)s%% (ගමන් %(n)s, %(value)s)"
+
+#: apps/billing/services.py:133
+#, python-format
+msgid "TrustRide invoice %(no)s: %(total)s"
+msgstr "TrustRide ඉන්වොයිසිය %(no)s: %(total)s"
+
+#: apps/billing/services.py:134
+#, python-format
+msgid "Please pay by %(due)s."
+msgstr "කරුණාකර %(due)s ට පෙර ගෙවන්න."
+
+#: apps/billing/services.py:180
+#, python-format
+msgid "TrustRide invoice %(no)s is overdue"
+msgstr "TrustRide ඉන්වොයිසිය %(no)s කල් ඉකුත් වී ඇත"
+
+#: apps/billing/services.py:181
+#, python-format
+msgid "Amount due: %(total)s."
+msgstr "ගෙවිය යුතු මුදල: %(total)s."
+
+#: apps/billing/views.py:77
+msgid "This invoice is already settled."
+msgstr "මෙම ඉන්වොයිසිය දැනටමත් පියවා ඇත."
+
+#: apps/billing/views.py:80 apps/bookings/views.py:199
+msgid "Upload a photo or PDF of the bank slip."
+msgstr "බැංකු පත්‍රිකාවේ ඡායාරූපයක් හෝ PDF එකක් උඩුගත කරන්න."
+
 #: apps/bookings/models.py:36
 msgid "Advance needed to confirm"
 msgstr "තහවුරු කිරීමට අවශ්‍ය අත්තිකාරම"
@@ -102,10 +216,6 @@ msgstr ""
 msgid "Account details shown to customers who pay by bank transfer"
 msgstr ""
 
-#: apps/bookings/models.py:89 apps/payroll/models.py:100
-msgid "Draft"
-msgstr "කෙටුම්පත"
-
 #: apps/bookings/models.py:90
 msgid "Waiting for advance"
 msgstr "අත්තිකාරම බලාපොරොත්තුවෙන්"
@@ -129,10 +239,6 @@ msgstr "ගමනේ"
 #: apps/bookings/models.py:95
 msgid "Completed"
 msgstr "අවසන්"
-
-#: apps/bookings/models.py:96 apps/payments/models.py:39
-msgid "Cancelled"
-msgstr "අවලංගුයි"
 
 #: apps/bookings/models.py:97
 msgid "Expired"
@@ -389,87 +495,83 @@ msgstr "මාර්ගගත ගෙවීම් නොමැත. කරුණ�
 msgid "Add your email address before paying online."
 msgstr "මාර්ගගතව ගෙවීමට පෙර ඔබගේ ඊමේල් ලිපිනය එක් කරන්න."
 
-#: apps/bookings/services.py:392
+#: apps/bookings/services.py:393
 msgid "This payment has already been reviewed."
 msgstr "මෙම ගෙවීම දැනටමත් පරීක්ෂා කර ඇත."
 
-#: apps/bookings/services.py:425
+#: apps/bookings/services.py:427
 msgid "Use cash, card or bank transfer for office payments."
 msgstr "කාර්යාල ගෙවීම් සඳහා මුදල්, කාඩ්පත හෝ බැංකු මාරුව භාවිතා කරන්න."
 
-#: apps/bookings/services.py:427
+#: apps/bookings/services.py:429
 msgid "Enter an amount."
 msgstr "මුදලක් ඇතුළත් කරන්න."
 
-#: apps/bookings/services.py:432
+#: apps/bookings/services.py:434
 msgid "This booking has expired."
 msgstr "මෙම වෙන්කිරීම කල් ඉකුත් වී ඇත."
 
-#: apps/bookings/services.py:434
+#: apps/bookings/services.py:436
 msgid "You can't refund more than was paid."
 msgstr "ගෙවූ මුදලට වඩා ආපසු ගෙවිය නොහැක."
 
-#: apps/bookings/services.py:464 apps/bookings/views.py:280
+#: apps/bookings/services.py:467 apps/bookings/views.py:291
 msgid "Choose an active driver of this company."
 msgstr "මෙම සමාගමේ සක්‍රීය රියදුරෙකු තෝරන්න."
 
-#: apps/bookings/services.py:468
+#: apps/bookings/services.py:471
 msgid "This driver is on leave during this trip."
 msgstr "මෙම ගමන අතරතුර මෙම රියදුරු නිවාඩු ඇත."
 
-#: apps/bookings/services.py:471
+#: apps/bookings/services.py:474
 msgid "This driver's licence expires before the trip ends."
 msgstr "ගමන අවසන් වීමට පෙර මෙම රියදුරුගේ බලපත්‍රය කල් ඉකුත් වේ."
 
-#: apps/bookings/services.py:482
+#: apps/bookings/services.py:485
 msgid "This driver already has a trip at this time."
 msgstr "මෙම රියදුරුට මෙම වේලාවේ දැනටමත් ගමනක් ඇත."
 
-#: apps/bookings/services.py:496
+#: apps/bookings/services.py:499
 msgid "Assign a driver to confirm this booking."
 msgstr "මෙම වෙන්කිරීම තහවුරු කිරීමට රියදුරෙකු පවරන්න."
 
-#: apps/bookings/services.py:513
+#: apps/bookings/services.py:516
 msgid "This booking is without a driver."
 msgstr "මෙම වෙන්කිරීම රියදුරෙකු රහිතයි."
 
-#: apps/bookings/services.py:527
+#: apps/bookings/services.py:530
 msgid "Assign a driver before the trip starts."
 msgstr "ගමන ආරම්භ වීමට පෙර රියදුරෙකු පවරන්න."
 
-#: apps/bookings/services.py:547
+#: apps/bookings/services.py:550
 msgid "Return reading is lower than the pickup reading."
 msgstr "ආපසු දෙන විට කියවීම ලබාගත් විට කියවීමට වඩා අඩුයි."
 
-#: apps/bookings/services.py:577
+#: apps/bookings/services.py:580
 msgid "The pickup time has passed. Please contact us to cancel."
 msgstr "ලබාගන්නා වේලාව පසු වී ඇත. අවලංගු කිරීමට අප අමතන්න."
 
-#: apps/bookings/views.py:199
-msgid "Upload a photo or PDF of the bank slip."
-msgstr "බැංකු පත්‍රිකාවේ ඡායාරූපයක් හෝ PDF එකක් උඩුගත කරන්න."
-
-#: apps/bookings/views.py:265
+#: apps/bookings/views.py:276
 msgid "This customer is blocked."
 msgstr "මෙම පාරිභෝගිකයා අවහිර කර ඇත."
 
-#: apps/bookings/views.py:300
+#: apps/bookings/views.py:311
 msgid "Choose a driver."
 msgstr "රියදුරෙකු තෝරන්න."
 
-#: apps/bookings/views.py:338
+#: apps/bookings/views.py:349
 msgid "Choose a payment type."
 msgstr "ගෙවීම් වර්ගයක් තෝරන්න."
 
-#: apps/bookings/views.py:340
+#: apps/bookings/views.py:351
 msgid "Only owners and managers can record refunds."
 msgstr "මුදල් ආපසු ගෙවීම් සටහන් කළ හැක්කේ හිමිකරුවන්ට සහ කළමනාකරුවන්ට පමණි."
 
-#: apps/bookings/views.py:368
+#: apps/bookings/views.py:379
 msgid "This field is required."
 msgstr "මෙම ක්ෂේත්‍රය අවශ්‍යයි."
 
-#: apps/bookings/views.py:372 apps/bookings/views.py:374
+#: apps/bookings/views.py:383 apps/bookings/views.py:385
 msgid "Enter a whole number."
 msgstr "පූර්ණ සංඛ්‍යාවක් ඇතුළත් කරන්න."
 
@@ -603,6 +705,51 @@ msgstr "අද හෝ පසු දිනයක් තෝරන්න."
 #: apps/drivers/views.py:205
 msgid "Leave that has started can only be changed by the office."
 msgstr "ආරම්භ වූ නිවාඩු වෙනස් කළ හැක්කේ කාර්යාලයට පමණි."
+
+#: apps/feedback/models.py:16 apps/payments/models.py:35
+msgid "Waiting for review"
+msgstr "පරීක්ෂාව බලාපොරොත්තුවෙන්"
+
+#: apps/feedback/models.py:17
+msgid "Shown on website"
+msgstr "වෙබ් අඩවියේ පෙන්වයි"
+
+#: apps/feedback/models.py:18
+msgid "Not shown"
+msgstr "පෙන්වන්නේ නැත"
+
+#: apps/feedback/models.py:25
+msgid "Company reply"
+msgstr "සමාගමේ පිළිතුර"
+
+#: apps/feedback/models.py:26
+msgid "Name shown on the website"
+msgstr "වෙබ් අඩවියේ පෙන්වන නම"
+
+#: apps/feedback/models.py:46
+msgid "Show 4-5 star reviews automatically"
+msgstr "තරු 4-5 සමාලෝචන ස්වයංක්‍රීයව පෙන්වන්න"
+
+#: apps/feedback/models.py:47
+msgid "When off, every review waits for you to approve it."
+msgstr "අක්‍රිය කළ විට, සෑම සමාලෝචනයක්ම ඔබගේ අනුමැතිය බලාපොරොත්තු වේ."
+
+#: apps/feedback/services.py:22
+msgid "You can review a booking after the trip is complete."
+msgstr "ගමන අවසන් වූ පසු වෙන්කිරීමක් සමාලෝචනය කළ හැක."
+
+#: apps/feedback/services.py:38
+msgid "You have already reviewed this booking."
+msgstr "ඔබ දැනටමත් මෙම වෙන්කිරීම සමාලෝචනය කර ඇත."
+
+#: apps/feedback/services.py:53
+#, python-format
+msgid "New review (%(stars)s★) for %(ref)s"
+msgstr "%(ref)s සඳහා නව සමාලෝචනය (%(stars)s★)"
+
+#: apps/feedback/services.py:67
+msgid "Only 4 and 5 star reviews can be shown on the website."
+msgstr "වෙබ් අඩවියේ පෙන්විය හැක්කේ තරු 4 සහ 5 සමාලෝචන පමණි."
 
 #: apps/fleet/models.py:52 apps/sites/models.py:62
 msgid "Car"
@@ -961,10 +1108,6 @@ msgstr "බැංකු මාරුව"
 msgid "Pending"
 msgstr "පොරොත්තුවෙන්"
 
-#: apps/payments/models.py:35
-msgid "Waiting for review"
-msgstr "පරීක්ෂාව බලාපොරොත්තුවෙන්"
-
 #: apps/payments/models.py:36
 msgid "Received"
 msgstr "ලැබුණි"
@@ -976,6 +1119,10 @@ msgstr "අසාර්ථකයි"
 #: apps/payments/models.py:38
 msgid "Rejected"
 msgstr "ප්‍රතික්ෂේපිතයි"
+
+#: apps/payments/models.py:59
+msgid "When the money was received"
+msgstr "මුදල් ලැබුණු වේලාව"
 
 #: apps/payroll/models.py:21
 msgid "EPF employee %"

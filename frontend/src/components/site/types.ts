@@ -40,6 +40,8 @@ export type CustomerBooking = {
   can_pay: boolean;
   can_edit: boolean;
   can_cancel: boolean;
+  review: { rating: number; comment: string; reply: string } | null;
+  can_review: boolean;
   created_at: string;
 };
 
