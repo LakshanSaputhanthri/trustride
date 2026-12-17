@@ -163,6 +163,9 @@ OTP_RESEND_COOLDOWN_SECONDS = 60
 OTP_MAX_PER_PHONE_PER_DAY = 10
 # "console" prints the SMS to the log (dev); "notifylk" sends via Notify.lk.
 SMS_BACKEND = env("SMS_BACKEND", default="console")
+# Local testing only: every login code is this value. Ignored unless DEBUG is on and SMS
+# goes to the console, so it can never apply where real SMS are sent.
+OTP_FIXED_CODE = env("OTP_FIXED_CODE", default="000000") if DEBUG and SMS_BACKEND == "console" else ""
 NOTIFYLK_USER_ID = env("NOTIFYLK_USER_ID", default="")
 NOTIFYLK_API_KEY = env("NOTIFYLK_API_KEY", default="")
 NOTIFYLK_SENDER_ID = env("NOTIFYLK_SENDER_ID", default="NotifyDEMO")

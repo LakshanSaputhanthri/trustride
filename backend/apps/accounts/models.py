@@ -160,7 +160,7 @@ class PhoneOTP(models.Model):
     @classmethod
     def issue(cls, phone) -> tuple["PhoneOTP", str]:
         """Create a new code for phone, invalidating earlier open ones. Returns (otp, code)."""
-        code = "".join(secrets.choice("0123456789") for _ in range(settings.OTP_LENGTH))
+        code = settings.OTP_FIXED_CODE or "".join(secrets.choice("0123456789") for _ in range(settings.OTP_LENGTH))
         now = timezone.now()
         cls.objects.filter(phone=phone, consumed_at__isnull=True).update(consumed_at=now)
         otp = cls.objects.create(

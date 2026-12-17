@@ -85,7 +85,9 @@ Create a company in `/super/` (e.g. slug `abc`), then open `http://abc.localhost
 (company site) or `http://admin.localhost:3000` (admin portal). Run a Celery worker and beat
 (`uv run celery -A config worker -B`) for hold/draft expiry and fleet alerts, or set
 `CELERY_TASK_ALWAYS_EAGER=true` for notifications without a worker.
-With `SMS_BACKEND=console` the login code is printed in the Django terminal.
+With `SMS_BACKEND=console` the login code is printed in the Django terminal. With `DEBUG=true`
+and `SMS_BACKEND=console` every login code is `000000` (change with `OTP_FIXED_CODE`, or set it
+empty for random codes); it never applies when real SMS are sent.
 
 ## Run with Docker
 ```bash

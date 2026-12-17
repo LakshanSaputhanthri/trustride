@@ -172,3 +172,14 @@ class TestSinhala:
             format="json",
         )
         assert User.objects.get().preferred_language == "si"
+
+
+def test_fixed_dev_code(settings):
+    from apps.accounts.models import PhoneOTP
+
+    settings.OTP_FIXED_CODE = "000000"
+    otp, code = PhoneOTP.issue("+94771234567")
+    assert code == "000000" and otp.check_code("000000")
+    settings.OTP_FIXED_CODE = ""
+    _otp, code = PhoneOTP.issue("+94771234567")
+    assert len(code) == 6
