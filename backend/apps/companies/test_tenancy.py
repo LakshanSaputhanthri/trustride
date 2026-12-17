@@ -62,7 +62,15 @@ class TestPublicCompanyEndpoint:
         assert res.data["name"] == "ABC Rentals"
 
     def test_404_without_company(self, api):
-        assert api.get("/api/public/company/").status_code == 404
+        res = api.get("/api/public/company/")
+        assert res.status_code == 404 and "suspended" not in res.data
+
+    def test_suspended_company_is_flagged(self, api, company):
+        company.status = company.Status.SUSPENDED
+        company.save()
+        res = api.get("/api/public/company/", HTTP_X_TENANT="abc")
+        assert res.status_code == 404 and res.data["suspended"] is True
+        assert "name" not in res.data
 
 
 class TestCompanyPermissions:

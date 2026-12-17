@@ -21,5 +21,8 @@ class CurrentCompanyView(APIView):
 
     def get(self, request):
         if request.company is None:
+            if getattr(request, "tenant", None) is not None:
+                # Suspended: the website shows "temporarily unavailable", not "doesn't exist".
+                return Response({"detail": "Company not found.", "suspended": True}, status=404)
             raise NotFound("Company not found.")
         return Response(PublicCompanySerializer(request.company).data)
