@@ -236,4 +236,6 @@ def test_admin_dashboard_renders_for_superadmin(settings, client):
     """The admin's language switcher needs language info for Sinhala."""
     User.objects.create_superuser("0770000000", "pw")
     client.login(username="0770000000", password="pw")
-    assert client.get("/super/").status_code == 200
+    res = client.get("/super/")
+    assert res.status_code == 200
+    assert b"System status" in res.content and b"Overdue invoices" in res.content

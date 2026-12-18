@@ -1,0 +1,68 @@
+{% extends 'admin/base.html' %}
+{% load i18n unfold %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-8">
+
+    {# Key figures #}
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+        {% for kpi in kpis %}
+            {% component "unfold/components/card.html" with href=kpi.href icon=kpi.icon footer=kpi.footer %}
+                {% component "unfold/components/text.html" %}{{ kpi.title }}{% endcomponent %}
+                {% component "unfold/components/title.html" with class="tabular-nums" %}{{ kpi.value }}{% endcomponent %}
+            {% endcomponent %}
+        {% endfor %}
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        {# Needs attention #}
+        <div class="lg:col-span-2 flex flex-col gap-6">
+            {% trans "Overdue invoices" as t_overdue %}
+            {% component "unfold/components/card.html" with title=t_overdue title_icon="schedule" %}
+                {% if overdue_invoices.rows %}
+                    {% component "unfold/components/table.html" with table=overdue_invoices card_included=1 striped=1 %}{% endcomponent %}
+                {% else %}
+                    {% component "unfold/components/text.html" %}{% trans "Nothing overdue." %}{% endcomponent %}
+                {% endif %}
+            {% endcomponent %}
+
+            {% trans "Newest companies" as t_new %}
+            {% component "unfold/components/card.html" with title=t_new title_icon="apartment" %}
+                {% if new_companies.rows %}
+                    {% component "unfold/components/table.html" with table=new_companies card_included=1 striped=1 %}{% endcomponent %}
+                {% else %}
+                    {% component "unfold/components/text.html" %}{% trans "No companies yet. Add one under Companies." %}{% endcomponent %}
+                {% endif %}
+            {% endcomponent %}
+        </div>
+
+        {# System status #}
+        <div>
+            {% trans "System status" as t_status %}
+            {% component "unfold/components/card.html" with title=t_status title_icon="monitor_heart" %}
+                <div class="flex flex-col gap-4">
+                    {% for s in system_status %}
+                        <div class="flex flex-col gap-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-semibold text-important">{{ s.name }}</span>
+                                {% if s.state == "success" %}{% trans "OK" as lbl %}{% elif s.state == "warning" %}{% trans "Check" as lbl %}{% else %}{% trans "Down" as lbl %}{% endif %}
+                                {% component "unfold/helpers/label.html" with variant=s.state text=lbl %}{% endcomponent %}
+                            </div>
+                            <span class="text-xs text-subtle">{{ s.message }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endcomponent %}
+        </div>
+    </div>
+</div>
+{% endblock %}

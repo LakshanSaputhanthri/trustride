@@ -64,7 +64,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -228,11 +228,9 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 # --- Django admin (platform super-admin) ---
-UNFOLD = {
-    "SITE_TITLE": "TrustRide Platform",
-    "SITE_HEADER": "TrustRide",
-    "SITE_SYMBOL": "directions_car",
-}
+from config.admin import UNFOLD_ADMIN_UI  # noqa: E402
+
+UNFOLD = UNFOLD_ADMIN_UI
 
 LOGGING = {
     "version": 1,

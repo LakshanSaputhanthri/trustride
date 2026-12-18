@@ -13,7 +13,7 @@ BACKEND := backend
 FRONTEND := frontend
 UV := cd $(BACKEND) && uv run
 
-.PHONY: help env setup dev dev-api dev-web worker services services-down \
+.PHONY: help env setup db-check dev dev-api dev-web worker services services-down \
         migrate makemigrations superuser shell messages test lint check \
         up up-d down logs ps build restart superuser-docker shell-docker migrate-docker \
         reset-db clean
@@ -41,10 +41,12 @@ setup: env ## Local setup: install backend + frontend dependencies and migrate
 # ---------------------------------------------------------------- local run
 
 dev: ## Run Django (:8000) and Next.js (:3000) together; Ctrl+C stops both
+	@echo "Platform admin: http://localhost:8000/super/  (superadmin / userpassword)"
+	@echo "Company admin:  http://admin.localhost:3000   Company site: http://<slug>.localhost:3000"
 	@$(MAKE) -j2 --no-print-directory dev-api dev-web
 
 dev-api: ## Run only Django on :8000
-	$(UV) python manage.py runserver 0.0.0.0:8000
+	$(UV) python manage.py runserver localhost:8000
 
 dev-web: ## Run only Next.js on :3000
 	cd $(FRONTEND) && pnpm dev
@@ -58,8 +60,17 @@ services: ## Start only Postgres + Redis in Docker (for local dev)
 services-down: ## Stop Postgres + Redis
 	$(COMPOSE) stop db redis
 
-migrate: ## Apply database migrations
+migrate: db-check ## Apply database migrations
 	$(UV) python manage.py migrate
+
+db-check: ## Check that Django can reach the database in backend/.env
+	@$(UV) python manage.py shell -c "from django.db import connection; connection.ensure_connection()" >/dev/null 2>&1 || { \
+	  echo "Cannot connect to the database set in backend/.env (DATABASE_URL)."; \
+	  echo "Start one with 'make services' (Docker), or create the user and database in your own Postgres:"; \
+	  echo "  CREATE ROLE trustride LOGIN PASSWORD 'trustride' CREATEDB;"; \
+	  echo "  CREATE DATABASE trustride OWNER trustride;"; \
+	  echo "and make sure the port in DATABASE_URL is the one that server listens on."; \
+	  exit 1; }
 
 makemigrations: ## Create new migrations from model changes
 	$(UV) python manage.py makemigrations
