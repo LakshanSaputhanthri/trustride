@@ -61,6 +61,21 @@ Each host has its own cookies, so being logged in on a company site doesn't log 
 - Local testing: with `DEBUG=True` and `NEXT_PUBLIC_DEV_PAYMENTS=1`, the booking page shows a
   "Simulate successful payment" button instead of going to PayHere.
 
+## Quick start (Makefile)
+Run `make` to list every task.
+
+```bash
+# Everything in Docker
+make up                 # builds and starts db, redis, api, worker, beat, web
+make superuser-docker   # once, in another terminal
+
+# Local with hot reload (Postgres + Redis from Docker, or your own)
+make services           # optional: start only Postgres + Redis in Docker
+make setup              # .env files, uv sync, pnpm install, migrate
+make superuser          # once
+make dev                # Django on :8000 and Next.js on :3000 together
+```
+
 ## Run locally without Docker
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 24, pnpm, PostgreSQL. Redis is optional
 in dev when `CELERY_TASK_ALWAYS_EAGER=true`.

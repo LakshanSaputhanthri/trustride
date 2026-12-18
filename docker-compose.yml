@@ -8,6 +8,8 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     CACHE_URL: redis://redis:6379/1
     CELERY_TASK_ALWAYS_EAGER: "false"
+    # "api" is how the web container reaches Django inside the compose network
+    ALLOWED_HOSTS: localhost,127.0.0.1,api
   depends_on:
     db: { condition: service_healthy }
     redis: { condition: service_started }
@@ -48,6 +50,9 @@ services:
       args:
         NEXT_PUBLIC_API_URL: http://localhost:8000/api
         NEXT_PUBLIC_ROOT_DOMAIN: localhost:3000
+    environment:
+      # Server-side calls (/bff, proxy) go straight to the api container
+      API_INTERNAL_URL: http://api:8000/api
     ports: ["3000:3000"]
     depends_on: [api]
 

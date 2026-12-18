@@ -1,0 +1,125 @@
+# TrustRide — common tasks. Run `make` to list them.
+#
+# Two ways to run:
+#   Docker (everything in containers):  make up        then  make superuser
+#   Local  (fast reload, Postgres in Docker or installed): make setup  then  make dev
+
+.DEFAULT_GOAL := help
+SHELL := /bin/bash
+
+COMPOSE := docker compose
+BACKEND := backend
+FRONTEND := frontend
+UV := cd $(BACKEND) && uv run
+
+.PHONY: help env setup dev dev-api dev-web worker services services-down \
+        migrate makemigrations superuser shell messages test lint check \
+        up up-d down logs ps build restart superuser-docker shell-docker migrate-docker \
+        reset-db clean
+
+help: ## Show this list
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
+	  awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+# ---------------------------------------------------------------- setup
+
+env: ## Create backend/.env and frontend/.env.local from the examples (keeps existing ones)
+	@test -f $(BACKEND)/.env || { cp $(BACKEND)/.env.example $(BACKEND)/.env && echo "created backend/.env"; }
+	@test -f $(FRONTEND)/.env.local || { cp $(FRONTEND)/.env.example $(FRONTEND)/.env.local && echo "created frontend/.env.local"; }
+
+setup: env ## Local setup: install backend + frontend dependencies and migrate
+	cd $(BACKEND) && uv sync
+	-corepack enable >/dev/null 2>&1
+	cd $(FRONTEND) && pnpm install
+	$(UV) python manage.py compilemessages --ignore=.venv
+	$(MAKE) migrate
+	@echo
+	@echo "Done. Next: 'make superuser' (once), then 'make dev'."
+
+# ---------------------------------------------------------------- local run
+
+dev: ## Run Django (:8000) and Next.js (:3000) together; Ctrl+C stops both
+	@$(MAKE) -j2 --no-print-directory dev-api dev-web
+
+dev-api: ## Run only Django on :8000
+	$(UV) python manage.py runserver 0.0.0.0:8000
+
+dev-web: ## Run only Next.js on :3000
+	cd $(FRONTEND) && pnpm dev
+
+worker: ## Run a Celery worker + beat (only needed when CELERY_TASK_ALWAYS_EAGER=false)
+	$(UV) celery -A config worker -B -l info
+
+services: ## Start only Postgres + Redis in Docker (for local dev)
+	$(COMPOSE) up -d db redis
+
+services-down: ## Stop Postgres + Redis
+	$(COMPOSE) stop db redis
+
+migrate: ## Apply database migrations
+	$(UV) python manage.py migrate
+
+makemigrations: ## Create new migrations from model changes
+	$(UV) python manage.py makemigrations
+
+superuser: ## Create a platform admin for /super/ (local)
+	$(UV) python manage.py createsuperuser
+
+shell: ## Django shell (local)
+	$(UV) python manage.py shell
+
+messages: ## Compile Sinhala translations
+	$(UV) python manage.py compilemessages -l si --ignore=.venv
+
+# ---------------------------------------------------------------- checks
+
+test: ## Run backend tests
+	$(UV) pytest
+
+lint: ## Lint the frontend
+	cd $(FRONTEND) && pnpm lint
+
+check: test lint ## Tests + lint + frontend build
+	cd $(FRONTEND) && pnpm build
+
+# ---------------------------------------------------------------- docker
+
+up: env ## Build and run the whole stack in Docker (foreground)
+	$(COMPOSE) up --build
+
+up-d: env ## Same, in the background
+	$(COMPOSE) up --build -d
+
+down: ## Stop the Docker stack
+	$(COMPOSE) down
+
+build: env ## Rebuild the Docker images
+	$(COMPOSE) build
+
+restart: ## Restart the Docker stack
+	$(COMPOSE) restart
+
+logs: ## Follow Docker logs (make logs s=worker for one service)
+	$(COMPOSE) logs -f $(s)
+
+ps: ## Show Docker services
+	$(COMPOSE) ps
+
+migrate-docker: ## Apply migrations in the api container
+	$(COMPOSE) exec api python manage.py migrate
+
+superuser-docker: ## Create a platform admin in the api container
+	$(COMPOSE) exec api python manage.py createsuperuser
+
+shell-docker: ## Django shell in the api container
+	$(COMPOSE) exec api python manage.py shell
+
+# ---------------------------------------------------------------- cleanup
+
+reset-db: ## DELETE the Docker database volume and start fresh
+	@read -p "This deletes all data in the Docker database. Type 'yes': " ans && [ "$$ans" = yes ]
+	$(COMPOSE) down -v
+
+clean: ## Remove local build output (.next, __pycache__)
+	rm -rf $(FRONTEND)/.next
+	find $(BACKEND) -name __pycache__ -type d -prune -exec rm -rf {} +
