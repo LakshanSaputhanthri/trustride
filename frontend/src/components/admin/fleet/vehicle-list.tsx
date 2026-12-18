@@ -7,6 +7,7 @@ import { useAdmin } from "@/lib/admin/context";
 import { useResource } from "@/lib/admin/use-resource";
 import type { Page } from "@/lib/api";
 import { formatKm, formatLKR } from "@/lib/format";
+import { vehiclePrices } from "@/lib/vehicle-prices";
 
 import { Alert, Button, Empty, Input, LinkButton, Loading, PageHeader, Select, Table, Td } from "../ui";
 import { ComplianceBadge, ServiceBadge, VehicleStatusBadge } from "./badges";
@@ -58,7 +59,7 @@ export function VehicleList() {
       ) : (
         data && (
           <>
-            <Table head={[f.registration_no, f.model, f.daily_rate, f.odometer, f.status, t.fleet.tabs.documents, t.fleet.tabs.services]}>
+            <Table head={[f.registration_no, f.model, f.daily_rates, f.odometer, f.status, t.fleet.tabs.documents, t.fleet.tabs.services]}>
               {data.results.map((v) => (
                 <tr key={v.id} className="hover:bg-zinc-50">
                   <Td>
@@ -72,7 +73,11 @@ export function VehicleList() {
                     <span className="block text-xs text-zinc-500">{t.fleet.choices.category[v.category as keyof typeof t.fleet.choices.category]}</span>
                   </Td>
                   <Td>
-                    {formatLKR(v.daily_rate_cents)}
+                    {vehiclePrices(v, t.site).map((p) => (
+                      <span key={p.label} className="block">
+                        {formatLKR(p.cents)} <span className="text-xs text-zinc-500">{p.label}</span>
+                      </span>
+                    ))}
                     <span className="block text-xs text-zinc-500">
                       {v.km_limit_per_day ? `${v.km_limit_per_day} km/day` : "∞"}
                     </span>

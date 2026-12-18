@@ -118,7 +118,7 @@ export type PublicVehicle = {
   km_limit_per_day: number | null;
   extra_km_rate_cents: number;
   driver_option: "self_drive" | "optional" | "required";
-  driver_fee_per_day_cents: number;
+  daily_rate_with_driver_cents: number;
   deposit_cents: number;
   description_en: string;
   description_si: string;

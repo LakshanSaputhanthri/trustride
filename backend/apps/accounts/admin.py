@@ -9,7 +9,7 @@ from .models import Customer, Membership, PhoneOTP, User
 class PhoneUserCreationForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = User
-        fields = ("phone",)
+        fields = ("phone", "full_name", "email")
 
 
 class PhoneUserChangeForm(UserChangeForm):
@@ -29,19 +29,30 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
     search_fields = ["phone", "full_name", "email"]
     fieldsets = (
         (None, {"fields": ("phone", "password")}),
-        ("Profile", {"fields": ("full_name", "email", "preferred_language")}),
+        ("Portal login", {
+            "fields": ("email",),
+            "description": "Staff and drivers log into the admin and driver portals with this email and the "
+            "password above. Give them a company role under Memberships.",
+        }),
+        ("Profile", {"fields": ("full_name", "preferred_language")}),
         ("Platform access", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
         ("Dates", {"fields": ("last_login", "created_at")}),
     )
     readonly_fields = ["last_login", "created_at"]
-    add_fieldsets = ((None, {"classes": ("wide",), "fields": ("phone", "password1", "password2")}),)
+    add_fieldsets = (
+        (None, {
+            "classes": ("wide",),
+            "fields": ("phone", "full_name", "email", "password1", "password2"),
+            "description": "The email and password are what staff and drivers use to log into their portal.",
+        }),
+    )
 
 
 @admin.register(Membership)
 class MembershipAdmin(ModelAdmin):
     list_display = ["user", "company", "role", "is_active"]
     list_filter = ["role", "is_active", "company"]
-    search_fields = ["user__phone", "user__full_name", "company__name"]
+    search_fields = ["user__phone", "user__full_name", "user__email", "company__name"]
     autocomplete_fields = ["user", "company"]
 
 

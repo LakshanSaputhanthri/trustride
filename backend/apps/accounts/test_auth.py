@@ -115,31 +115,96 @@ class TestCustomerOTPLogin:
         assert verify(api, last_code(sent_sms)).status_code == 403
 
 
-class TestStaffLogin:
-    def test_staff_otp_requires_existing_membership(self, api, company, sent_sms):
-        request_code(api, tenant="")
-        res = verify(api, last_code(sent_sms), tenant="", portal="staff")
-        assert res.status_code == 403
-        assert not User.objects.exists()  # staff portal never creates accounts
+LOGIN = "/api/auth/login/"
+PASSWORD = "/api/auth/password/"
 
-    def test_staff_otp_login_lists_memberships(self, api, company, sent_sms):
-        user = User.objects.create_user("0771234567", full_name="Nimal")
-        Membership.objects.create(company=company, user=user, role=Membership.Role.DRIVER)
+
+def staff_user(company, role=Membership.Role.OWNER, email="nimal@example.com", password="S3cure-pass-123"):
+    user = User.objects.create_user("0771234567", password=password, email=email, full_name="Nimal")
+    Membership.objects.create(company=company, user=user, role=role)
+    return user
+
+
+class TestStaffLogin:
+    def test_staff_otp_is_refused(self, api, company, sent_sms):
+        staff_user(company)
         request_code(api, tenant="")
         res = verify(api, last_code(sent_sms), tenant="", portal="staff")
+        assert res.status_code == 400
+        assert "access" not in res.data
+
+    def test_email_login_lists_memberships(self, api, company):
+        staff_user(company, role=Membership.Role.DRIVER)
+        res = api.post(LOGIN, {"email": " Nimal@Example.com ", "password": "S3cure-pass-123"}, format="json")
         assert res.status_code == 200
+        assert "access" in res.data and "refresh" in res.data
         assert res.data["user"]["memberships"] == [
             {"company_slug": "abc", "company_name": "ABC Rentals", "role": "driver", "suspended": False}
         ]
 
-    def test_password_login_accepts_local_phone(self, api, company):
-        user = User.objects.create_user("0771234567", password="S3cure-pass-123")
-        Membership.objects.create(company=company, user=user, role=Membership.Role.OWNER)
-        res = api.post(
-            "/api/auth/login/", {"phone": "0771234567", "password": "S3cure-pass-123"}, format="json"
-        )
-        assert res.status_code == 200
-        assert "access" in res.data
+    def test_wrong_password_and_unknown_email_look_the_same(self, api, company):
+        staff_user(company)
+        wrong = api.post(LOGIN, {"email": "nimal@example.com", "password": "nope"}, format="json")
+        unknown = api.post(LOGIN, {"email": "who@example.com", "password": "nope"}, format="json")
+        assert wrong.status_code == unknown.status_code == 400
+        assert wrong.data == unknown.data
+
+    def test_user_without_company_cannot_log_in(self, api, company):
+        User.objects.create_user("0771234567", password="S3cure-pass-123", email="nimal@example.com")
+        res = api.post(LOGIN, {"email": "nimal@example.com", "password": "S3cure-pass-123"}, format="json")
+        assert res.status_code == 403
+
+    def test_inactive_membership_or_user_cannot_log_in(self, api, company):
+        user = staff_user(company)
+        Membership.objects.filter(user=user).update(is_active=False)
+        creds = {"email": "nimal@example.com", "password": "S3cure-pass-123"}
+        assert api.post(LOGIN, creds, format="json").status_code == 403
+        Membership.objects.filter(user=user).update(is_active=True)
+        User.objects.filter(pk=user.pk).update(is_active=False)
+        assert api.post(LOGIN, creds, format="json").status_code == 400
+
+    def test_otp_only_account_cannot_log_in_with_password(self, api, company):
+        user = User.objects.create_user("0771234567", email="nimal@example.com")  # no password
+        Membership.objects.create(company=company, user=user, role=Membership.Role.STAFF)
+        res = api.post(LOGIN, {"email": "nimal@example.com", "password": ""}, format="json")
+        assert res.status_code == 400
+
+    def test_change_password(self, api, company):
+        user = staff_user(company)
+        api.force_authenticate(user)
+        bad = api.post(PASSWORD, {"current_password": "wrong", "new_password": "An0ther-pass-456"}, format="json")
+        assert bad.status_code == 400 and "current_password" in bad.data
+        weak = api.post(PASSWORD, {"current_password": "S3cure-pass-123", "new_password": "123"}, format="json")
+        assert weak.status_code == 400 and "new_password" in weak.data
+        ok = api.post(PASSWORD, {"current_password": "S3cure-pass-123", "new_password": "An0ther-pass-456"}, format="json")
+        assert ok.status_code == 204
+        user.refresh_from_db()
+        assert user.check_password("An0ther-pass-456")
+
+    def test_change_password_needs_login(self, api):
+        res = api.post(PASSWORD, {"current_password": "a", "new_password": "b"}, format="json")
+        assert res.status_code == 401
+
+
+class TestUserEmail:
+    def test_email_is_stored_lowercase(self):
+        assert User.objects.create_user("0771234567", email=" Nimal@Example.COM ").email == "nimal@example.com"
+
+    def test_email_is_unique_ignoring_case(self):
+        from django.db import IntegrityError
+
+        User.objects.create_user("0771234567", email="nimal@example.com")
+        User.objects.create_user("0771234568")  # many accounts without email are fine
+        User.objects.create_user("0771234569")
+        with pytest.raises(IntegrityError):
+            User.objects.create_user("0771234560", email="NIMAL@example.com")
+
+    def test_me_refuses_an_email_in_use(self, api, company):
+        User.objects.create_user("0771234567", email="nimal@example.com")
+        other = User.objects.create_user("0771234568")
+        api.force_authenticate(other)
+        res = api.patch("/api/auth/me/", {"email": "Nimal@example.com"}, format="json")
+        assert res.status_code == 400 and "email" in res.data
 
 
 class TestMe:
@@ -239,3 +304,22 @@ def test_admin_dashboard_renders_for_superadmin(settings, client):
     res = client.get("/super/")
     assert res.status_code == 200
     assert b"System status" in res.content and b"Overdue invoices" in res.content
+
+
+def test_platform_admin_creates_staff_user_with_email_and_password(client):
+    admin_user = User.objects.create_superuser("0770000000", "pw")
+    client.force_login(admin_user)
+    res = client.post(
+        "/super/accounts/user/add/",
+        {
+            "phone": "0771234567",
+            "full_name": "Nimal",
+            "email": "Nimal@Example.com",
+            "password1": "S3cure-pass-123",
+            "password2": "S3cure-pass-123",
+            "usable_password": "true",
+        },
+    )
+    assert res.status_code == 302, res.content.decode()[:2000]
+    user = User.objects.get(phone="+94771234567")
+    assert user.email == "nimal@example.com" and user.check_password("S3cure-pass-123")

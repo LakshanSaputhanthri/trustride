@@ -50,17 +50,20 @@ class Quote:
 
 def make_quote(vehicle: Vehicle, start: datetime, end: datetime, with_driver: bool, bs: BookingSettings) -> Quote:
     days = rental_days(start, end)
-    rental = days * vehicle.daily_rate_cents
-    driver = days * vehicle.driver_fee_per_day_cents if with_driver else 0
+    # Vehicles have a full daily rate for each way they are offered, so the driver
+    # is part of the rental. driver_cents stays 0; older bookings may still have it.
+    rate = vehicle.daily_rate_for(with_driver)
+    rental = days * rate
+    driver = 0
     total = rental + driver
     advance = max(math.ceil(total * bs.advance_percent / 100), bs.min_advance_cents)
     return Quote(
         days=days,
-        daily_rate_cents=vehicle.daily_rate_cents,
+        daily_rate_cents=rate,
         km_limit_per_day=vehicle.km_limit_per_day,
         included_km=vehicle.km_limit_per_day * days if vehicle.km_limit_per_day else None,
         extra_km_rate_cents=vehicle.extra_km_rate_cents,
-        driver_fee_per_day_cents=vehicle.driver_fee_per_day_cents if with_driver else 0,
+        driver_fee_per_day_cents=0,
         deposit_cents=vehicle.deposit_cents,
         rental_cents=rental,
         driver_cents=driver,

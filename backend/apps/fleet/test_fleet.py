@@ -24,7 +24,9 @@ TODAY = timezone.localdate
 
 
 def make_vehicle(company, reg="WP CAB-1234", **kw):
-    defaults = dict(make="Toyota", model="Axio", daily_rate_cents=800000, km_limit_per_day=100)
+    defaults = dict(
+        make="Toyota", model="Axio", daily_rate_cents=800000, daily_rate_with_driver_cents=1100000, km_limit_per_day=100
+    )
     defaults.update(kw)
     return Vehicle.objects.create(company=company, registration_no=reg, **defaults)
 
@@ -55,6 +57,7 @@ class TestVehicles:
                 "make": "Toyota",
                 "model": "Axio",
                 "daily_rate_cents": 800000,
+                "daily_rate_with_driver_cents": 1100000,
                 "km_limit_per_day": 100,
                 "extra_km_rate_cents": 5000,
                 "current_odometer_km": 45200,
@@ -70,11 +73,25 @@ class TestVehicles:
 
     def test_duplicate_registration_rejected_within_company_only(self, owner, other_company):
         make_vehicle(other_company, "WP CAB-1234")
-        body = {"registration_no": "WP CAB-1234", "make": "T", "model": "A", "daily_rate_cents": 1}
+        body = {"registration_no": "WP CAB-1234", "make": "T", "model": "A", "daily_rate_cents": 1, "driver_option": "self_drive"}
         assert owner.post(V, body, format="json").status_code == 201
         res = owner.post(V, {**body, "registration_no": "wp cab-1234"}, format="json")
         assert res.status_code == 400
         assert "registration_no" in res.data
+
+    def test_each_driver_option_needs_its_own_daily_rate(self, owner, company):
+        base = {"make": "T", "model": "A"}
+        res = owner.post(V, {**base, "registration_no": "R-1", "driver_option": "optional", "daily_rate_cents": 800000}, format="json")
+        assert res.status_code == 400 and "daily_rate_with_driver_cents" in res.data
+        res = owner.post(V, {**base, "registration_no": "R-2", "driver_option": "self_drive"}, format="json")
+        assert res.status_code == 400 and "daily_rate_cents" in res.data
+        res = owner.post(
+            V, {**base, "registration_no": "R-3", "driver_option": "required", "daily_rate_with_driver_cents": 1500000}, format="json"
+        )
+        assert res.status_code == 201, res.data
+        # Switching it to "with or without" now needs the self-drive rate too.
+        res = owner.patch(f"{V}{res.data['id']}/", {"driver_option": "optional"}, format="json")
+        assert res.status_code == 400 and "daily_rate_cents" in res.data
 
     def test_odometer_cannot_be_edited_directly(self, owner, company):
         v = make_vehicle(company)

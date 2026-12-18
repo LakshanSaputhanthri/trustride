@@ -22,9 +22,15 @@ platform owner manages everything from the Django admin.
 - `User` is one person, identified by phone (stored as E.164, e.g. `+94771234567`).
 - `Membership` gives a user a role in a company: owner, manager, staff, driver.
 - `Customer` is a user's profile at one company; it's created on first login to that site.
-- Login is by SMS code (`/api/auth/otp/request/`, `/api/auth/otp/verify/`).
-  `portal: "site"` signs customers up; `portal: "staff"` only logs in existing members.
-  Staff may also set a password (`/api/auth/login/`). Platform admins use `/super/`.
+- **Customers** log into company websites by SMS code (`/api/auth/otp/request/`,
+  `/api/auth/otp/verify/`); the first login signs them up.
+- **Staff and drivers** log into the admin and driver portals with email + password
+  (`/api/auth/login/`). The platform admin sets both in `/super/` → People → Users and gives the
+  user a role under Memberships; only users with an active membership get in. Emails are unique
+  (case ignored). Users change their own password under *My account* (admin portal, click your
+  name) or *Profile* (driver portal) (`/api/auth/password/`). There is no self-service reset yet:
+  the platform admin sets a new password in `/super/`.
+- Platform admins use `/super/` with phone (or `superadmin` locally) + password.
 - OTP limits: 6 digits, 5-minute expiry, 5 attempts, 60 s resend cooldown, 10 per phone per day,
   plus per-IP rate limits.
 
@@ -132,8 +138,8 @@ cd frontend && pnpm lint && pnpm build
 
 ## Drivers and the driver portal
 
-- **Office** (`admin.<domain>/<lang>/drivers`): add a driver by mobile number and name. The person is found or created by phone and given the `driver` role. The office records licence details and a private licence copy, adds leave, and sees each driver's trips. Owners and managers can edit; staff can view.
-- **Driver portal** (`driver.<domain>`, phone OTP login, built for phones): upcoming and finished trips, the customer's phone during the trip, **start trip** (odometer reading, allowed from 12 hours before pickup), **finish trip** (odometer), **record cash collected** (balance only), own leave days, and licence status.
+- **Office** (`admin.<domain>/<lang>/drivers`): add a driver by mobile number and name. The person is found or created by phone and given the `driver` role. Before they can use the driver portal, the platform admin sets their email and password in `/super/`. The office records licence details and a private licence copy, adds leave, and sees each driver's trips. Owners and managers can edit; staff can view.
+- **Driver portal** (`driver.<domain>`, email + password login, built for phones): upcoming and finished trips, the customer's phone during the trip, **start trip** (odometer reading, allowed from 12 hours before pickup), **finish trip** (odometer), **record cash collected** (balance only), own leave days, and licence status.
 - **Rules:** a driver can't be assigned a trip on a leave day or after their licence expires, and leave can't be added over an assigned trip. Licence expiry alerts go to owners, managers and the driver through the daily fleet-alert task.
 - **Notifications:** drivers get an in-app notice and an SMS, in their own language, when a trip is assigned, moved to another driver or cancelled. No Firebase or push service is needed. Browser push (web push with VAPID keys, no Firebase account) can be added later.
 

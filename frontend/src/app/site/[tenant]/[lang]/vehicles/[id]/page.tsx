@@ -6,6 +6,7 @@ import { PageContainer } from "@/components/site/page-container";
 
 import { BookingWidget } from "@/components/site/booking-widget";
 import { formatLKR } from "@/lib/format";
+import { vehiclePrices } from "@/lib/vehicle-prices";
 import { fill, getDictionary } from "@/lib/i18n";
 import { getVehicle } from "@/lib/server/site";
 
@@ -57,9 +58,16 @@ async function Vehicle({ params }: { params: Promise<{ tenant: string; lang: str
               </li>
             ))}
           </ul>
-          <p className="text-2xl font-semibold">
-            {formatLKR(v.daily_rate_cents)} <span className="text-base font-normal text-zinc-500">{t.site.perDay}</span>
-          </p>
+          <div className="flex flex-col gap-1">
+            {vehiclePrices(v, t.site).map((p) => (
+              <p key={p.label} className="text-2xl font-semibold">
+                {formatLKR(p.cents)}{" "}
+                <span className="text-base font-normal text-zinc-500">
+                  {t.site.perDay} · {p.label}
+                </span>
+              </p>
+            ))}
+          </div>
           {description && <p className="whitespace-pre-line text-zinc-700">{description}</p>}
         </div>
         <div>

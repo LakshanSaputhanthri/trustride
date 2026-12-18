@@ -100,7 +100,7 @@ export function BookingWidget({ vehicle, lang, t }: { vehicle: PublicVehicle; la
         </Field>
       </div>
       {vehicle.driver_option === "optional" && (
-        <Checkbox label={`${b.withDriver} (+${formatLKR(vehicle.driver_fee_per_day_cents)} / ${t.site.perDay})`} checked={withDriver} onChange={(e) => setWithDriver(e.target.checked)} />
+        <Checkbox label={`${b.withDriver} (${formatLKR(vehicle.daily_rate_with_driver_cents)} / ${t.site.perDay})`} checked={withDriver} onChange={(e) => setWithDriver(e.target.checked)} />
       )}
       {vehicle.driver_option === "required" && <p className="text-sm text-zinc-600">{b.driverRequired}</p>}
       <Field label={b.pickupLocation}>

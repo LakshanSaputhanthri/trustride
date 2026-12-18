@@ -1,6 +1,7 @@
 "use client";
 
 import { Alert, Button, Card, Loading } from "@/components/admin/ui";
+import { ChangePasswordCard } from "@/components/change-password-card";
 import { useAdmin } from "@/lib/admin/context";
 import { useResource } from "@/lib/admin/use-resource";
 import { formatDate } from "@/lib/format";
@@ -35,6 +36,7 @@ export function ProfilePage() {
         </dl>
         <div className="mt-3">{data.licence_status === "ok" ? <Alert tone="green">{status}</Alert> : <Alert>{status}</Alert>}</div>
       </Card>
+      <ChangePasswordCard />
       <Button tone="secondary" className="py-3" onClick={() => void logout()}>
         {t.common.logout}
       </Button>

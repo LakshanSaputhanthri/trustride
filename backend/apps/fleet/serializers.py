@@ -119,6 +119,9 @@ class VehiclePhotoSerializer(TenantModelSerializer):
         return check_upload(value, IMAGE_EXTENSIONS)
 
 
+RATE_FIELDS = ("driver_option", "daily_rate_cents", "daily_rate_with_driver_cents")
+
+
 class VehicleSerializer(TenantModelSerializer):
     photos = VehiclePhotoSerializer(many=True, read_only=True)
     compliance_problems = serializers.SerializerMethodField()
@@ -160,6 +163,14 @@ class VehicleSerializer(TenantModelSerializer):
         if qs.exists():
             raise serializers.ValidationError(_("A vehicle with this registration number exists."))
         return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        current = {f: getattr(self.instance, f) for f in RATE_FIELDS} if self.instance else {}
+        v = Vehicle(**{**current, **{f: attrs[f] for f in RATE_FIELDS if f in attrs}})
+        if errors := v.rate_errors():
+            raise serializers.ValidationError(errors)
+        return attrs
 
     def validate_current_odometer_km(self, value):
         # Set once when the vehicle is added; afterwards it only changes through
@@ -295,7 +306,7 @@ class PublicVehicleSerializer(serializers.ModelSerializer):
             "km_limit_per_day",
             "extra_km_rate_cents",
             "driver_option",
-            "driver_fee_per_day_cents",
+            "daily_rate_with_driver_cents",
             "deposit_cents",
             "description_en",
             "description_si",

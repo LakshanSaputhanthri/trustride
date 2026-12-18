@@ -134,7 +134,7 @@ REST_FRAMEWORK = {
         "rest_framework.filters.OrderingFilter",
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
-    "DEFAULT_THROTTLE_RATES": {"otp_request": "5/hour", "otp_verify": "20/hour"},
+    "DEFAULT_THROTTLE_RATES": {"otp_request": "5/hour", "otp_verify": "20/hour", "password_login": "20/hour"},
     # How many proxies (load balancer, the Next.js /bff bridge) sit in front of Django
     # and append to X-Forwarded-For. Throttles key on the client address they report.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=1),

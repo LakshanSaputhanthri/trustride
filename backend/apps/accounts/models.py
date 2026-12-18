@@ -6,6 +6,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
+from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -35,12 +36,13 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     """One person, identified by phone number, across all companies.
 
     - Platform admins: is_staff=True, log into Django admin with phone + password.
-    - Company staff and drivers: linked to companies through Membership.
+    - Company staff and drivers: linked to companies through Membership. They log into the
+      admin and driver portals with email + password, both set by the platform admin.
     - Customers: linked to companies through Customer (one per company they book with).
     """
 
     phone = models.CharField(max_length=20, unique=True, help_text=_("E.164, e.g. +94771234567"))
-    email = models.EmailField(blank=True)
+    email = models.EmailField(blank=True, help_text=_("Staff and drivers log in with this and their password."))
     full_name = models.CharField(max_length=150, blank=True)
     preferred_language = models.CharField(max_length=5, choices=settings.LANGUAGES, default="en")
     is_active = models.BooleanField(default=True)
@@ -51,11 +53,22 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     USERNAME_FIELD = "phone"
     REQUIRED_FIELDS = []
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                Lower("email"),
+                condition=~models.Q(email=""),
+                name="uniq_user_email",
+                violation_error_message=_("Another account already uses this email."),
+            )
+        ]
+
     def __str__(self):
         return self.full_name or self.phone
 
     def save(self, *args, **kwargs):
         self.phone = normalize_phone(self.phone)
+        self.email = (self.email or "").strip().lower()
         if not self.password:
             self.set_unusable_password()  # OTP-only accounts must never accept a password
         super().save(*args, **kwargs)

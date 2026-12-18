@@ -107,11 +107,13 @@ function Overview({ v }: { v: Vehicle }) {
     [f.odometer, formatKm(v.current_odometer_km)],
   ];
   const pricing: [string, React.ReactNode][] = [
-    [f.daily_rate, formatLKR(v.daily_rate_cents)],
+    [f.driver_option, pick("driver_option", v.driver_option)],
+    ...(v.driver_option !== "required" ? [[f.daily_rate, formatLKR(v.daily_rate_cents)] as [string, React.ReactNode]] : []),
+    ...(v.driver_option !== "self_drive"
+      ? [[f.daily_rate_with_driver, formatLKR(v.daily_rate_with_driver_cents)] as [string, React.ReactNode]]
+      : []),
     [f.km_limit_per_day, v.km_limit_per_day ? formatKm(v.km_limit_per_day) : "∞"],
     [f.extra_km_rate, formatLKR(v.extra_km_rate_cents)],
-    [f.driver_option, pick("driver_option", v.driver_option)],
-    ...(v.driver_option !== "self_drive" ? [[f.driver_fee, formatLKR(v.driver_fee_per_day_cents)] as [string, React.ReactNode]] : []),
     [f.deposit, formatLKR(v.deposit_cents)],
     [f.show_on_website, v.show_on_website ? t.ui.yes : t.ui.no],
   ];

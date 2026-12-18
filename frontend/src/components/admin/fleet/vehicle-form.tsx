@@ -28,7 +28,7 @@ function initial(v?: Vehicle): FormState {
     km_limit_per_day: v?.km_limit_per_day?.toString() ?? "",
     extra_km_rate: centsToRupees(v?.extra_km_rate_cents ?? 0),
     driver_option: v?.driver_option ?? "optional",
-    driver_fee: centsToRupees(v?.driver_fee_per_day_cents ?? 0),
+    daily_rate_with_driver: centsToRupees(v?.daily_rate_with_driver_cents ?? 0),
     deposit: centsToRupees(v?.deposit_cents ?? 0),
     status: v?.status ?? "active",
     current_odometer_km: v?.current_odometer_km?.toString() ?? "",
@@ -73,11 +73,11 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
       seats: int(form.seats),
       has_ac: form.has_ac,
       ownership: form.ownership,
-      daily_rate_cents: rupeesToCents(str("daily_rate")),
+      daily_rate_cents: rupeesToCents(str("daily_rate")) ?? 0,
       km_limit_per_day: int(form.km_limit_per_day),
       extra_km_rate_cents: rupeesToCents(str("extra_km_rate")) ?? 0,
       driver_option: form.driver_option,
-      driver_fee_per_day_cents: rupeesToCents(str("driver_fee")) ?? 0,
+      daily_rate_with_driver_cents: rupeesToCents(str("daily_rate_with_driver")) ?? 0,
       deposit_cents: rupeesToCents(str("deposit")) ?? 0,
       status: form.status,
       service_interval_km: int(form.service_interval_km),
@@ -99,7 +99,7 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
       const rename: Record<string, string> = {
         daily_rate_cents: "daily_rate",
         extra_km_rate_cents: "extra_km_rate",
-        driver_fee_per_day_cents: "driver_fee",
+        daily_rate_with_driver_cents: "daily_rate_with_driver",
         deposit_cents: "deposit",
       };
       setErrors(Object.fromEntries(Object.entries(fields).map(([k, v]) => [rename[k] ?? k, v])));
@@ -162,23 +162,32 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
 
       <Card>
         <div className={grid}>
-          <Field label={f.daily_rate} error={errors.daily_rate}>
-            <Input type="number" min={0} step="0.01" value={str("daily_rate")} onChange={set("daily_rate")} required />
+          <Field label={f.driver_option}>
+            <Select value={str("driver_option")} onChange={set("driver_option")} options={c.driver_option} />
           </Field>
+          {form.driver_option !== "required" && (
+            <Field label={f.daily_rate} error={errors.daily_rate}>
+              <Input type="number" min={0} step="0.01" value={str("daily_rate")} onChange={set("daily_rate")} required />
+            </Field>
+          )}
+          {form.driver_option !== "self_drive" && (
+            <Field label={f.daily_rate_with_driver} error={errors.daily_rate_with_driver}>
+              <Input
+                type="number"
+                min={0}
+                step="0.01"
+                value={str("daily_rate_with_driver")}
+                onChange={set("daily_rate_with_driver")}
+                required
+              />
+            </Field>
+          )}
           <Field label={f.km_limit_per_day} hint={f.km_limit_hint} error={errors.km_limit_per_day}>
             <Input type="number" min={0} value={str("km_limit_per_day")} onChange={set("km_limit_per_day")} />
           </Field>
           <Field label={f.extra_km_rate} error={errors.extra_km_rate}>
             <Input type="number" min={0} step="0.01" value={str("extra_km_rate")} onChange={set("extra_km_rate")} />
           </Field>
-          <Field label={f.driver_option}>
-            <Select value={str("driver_option")} onChange={set("driver_option")} options={c.driver_option} />
-          </Field>
-          {form.driver_option !== "self_drive" && (
-            <Field label={f.driver_fee} error={errors.driver_fee}>
-              <Input type="number" min={0} step="0.01" value={str("driver_fee")} onChange={set("driver_fee")} />
-            </Field>
-          )}
           <Field label={f.deposit} error={errors.deposit}>
             <Input type="number" min={0} step="0.01" value={str("deposit")} onChange={set("deposit")} />
           </Field>

@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateRangeField, RangeBoundary, RangeOperators
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Func, Q
@@ -98,7 +99,9 @@ class Vehicle(TenantScopedModel):
     ownership = models.CharField(max_length=10, choices=Ownership.choices, default=Ownership.OWNED)
 
     # Pricing (each vehicle has its own)
-    daily_rate_cents = models.PositiveBigIntegerField()
+    daily_rate_cents = models.PositiveBigIntegerField(
+        _("Daily rate without driver"), default=0, help_text=_("Used when the customer drives.")
+    )
     km_limit_per_day = models.PositiveIntegerField(
         null=True, blank=True, help_text=_("Free km per day. Empty = unlimited.")
     )
@@ -106,7 +109,9 @@ class Vehicle(TenantScopedModel):
     driver_option = models.CharField(
         max_length=12, choices=DriverOption.choices, default=DriverOption.OPTIONAL
     )
-    driver_fee_per_day_cents = models.PositiveBigIntegerField(default=0)
+    daily_rate_with_driver_cents = models.PositiveBigIntegerField(
+        _("Daily rate with driver"), default=0, help_text=_("The full price per day, driver included.")
+    )
     deposit_cents = models.PositiveBigIntegerField(
         default=0, help_text=_("Refundable security deposit")
     )
@@ -130,6 +135,23 @@ class Vehicle(TenantScopedModel):
 
     def __str__(self):
         return f"{self.registration_no} ({self.make} {self.model})"
+
+    def daily_rate_for(self, with_driver: bool) -> int:
+        return self.daily_rate_with_driver_cents if with_driver else self.daily_rate_cents
+
+    def rate_errors(self) -> dict:
+        """Each way the vehicle is offered needs its own daily rate."""
+        errors = {}
+        if self.driver_option != self.DriverOption.REQUIRED and not self.daily_rate_cents:
+            errors["daily_rate_cents"] = _("Enter the daily rate without a driver.")
+        if self.driver_option != self.DriverOption.SELF_DRIVE and not self.daily_rate_with_driver_cents:
+            errors["daily_rate_with_driver_cents"] = _("Enter the daily rate with a driver.")
+        return errors
+
+    def clean(self):
+        super().clean()
+        if errors := self.rate_errors():
+            raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
         self.registration_no = normalize_registration(self.registration_no)

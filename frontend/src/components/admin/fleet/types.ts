@@ -23,7 +23,7 @@ export type Vehicle = {
   km_limit_per_day: number | null;
   extra_km_rate_cents: number;
   driver_option: string;
-  driver_fee_per_day_cents: number;
+  daily_rate_with_driver_cents: number;
   deposit_cents: number;
   status: "active" | "maintenance" | "inactive";
   current_odometer_km: number;

@@ -30,6 +30,7 @@ api = [
     path("auth/otp/request/", accounts.OTPRequestView.as_view()),
     path("auth/otp/verify/", accounts.OTPVerifyView.as_view()),
     path("auth/login/", accounts.PasswordLoginView.as_view()),
+    path("auth/password/", accounts.PasswordChangeView.as_view()),
     path("auth/refresh/", TokenRefreshView.as_view()),
     path("auth/me/", accounts.MeView.as_view()),
     path("public/company/", CurrentCompanyView.as_view()),

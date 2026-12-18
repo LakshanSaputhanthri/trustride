@@ -42,7 +42,7 @@ def make_vehicle(company, reg="WP CAB-1234", **kw):
         daily_rate_cents=800000,
         km_limit_per_day=100,
         extra_km_rate_cents=5000,
-        driver_fee_per_day_cents=300000,
+        daily_rate_with_driver_cents=1100000,
         deposit_cents=2000000,
         **kw,
     )
@@ -53,7 +53,9 @@ def make_vehicle(company, reg="WP CAB-1234", **kw):
     return v
 
 
-def customer_client(company, phone="+94771230000", email="nimal@example.com"):
+def customer_client(company, phone="+94771230000", email=None):
+    if email is None:
+        email = f"nimal{phone[-4:]}@example.com"  # emails are unique per user
     user = User.objects.create_user(phone, full_name="Nimal Silva", email=email)
     Customer.objects.create(company=company, user=user, full_name="Nimal Silva", email=email)
     client = APIClient()
@@ -94,7 +96,7 @@ def vehicle(company):
 
 @pytest.fixture
 def cust(company):
-    return customer_client(company)
+    return customer_client(company, email="nimal@example.com")
 
 
 def draft(client, vehicle, start=3, days=2, **kw):
@@ -141,12 +143,17 @@ class TestQuote:
         assert res.status_code == 200, res.data
         q = res.data["quote"]
         assert q["days"] == 3
-        assert q["rental_cents"] == 2400000
-        assert q["driver_cents"] == 900000
+        assert q["daily_rate_cents"] == 1100000  # the with-driver rate
+        assert q["rental_cents"] == 3300000
+        assert q["driver_cents"] == 0
         assert q["total_cents"] == 3300000
         assert q["advance_due_cents"] == 825000  # 25%
         assert q["included_km"] == 300
         assert res.data["bookable"] is True
+
+    def test_quote_without_driver_uses_self_drive_rate(self, company, vehicle, bs):
+        q = services.make_quote(vehicle, at(3), at(5), False, bs)
+        assert (q.daily_rate_cents, q.rental_cents, q.driver_cents) == (800000, 1600000, 0)
 
     def test_min_advance(self, company, vehicle, bs):
         bs.min_advance_cents = 1000000
@@ -176,7 +183,7 @@ class TestQuote:
             format="json",
         )
         assert res.data["with_driver"] is True
-        assert res.data["quote"]["driver_cents"] == 300000
+        assert res.data["quote"]["rental_cents"] == 1100000
 
 
 # --- Drafts -----------------------------------------------------------------------

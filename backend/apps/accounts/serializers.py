@@ -1,6 +1,7 @@
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from apps.core.phone import normalize_phone
 
@@ -29,15 +30,31 @@ class OTPVerifySerializer(serializers.Serializer):
     portal = serializers.ChoiceField(choices=[PORTAL_SITE, PORTAL_STAFF], default=PORTAL_SITE)
 
 
-class PasswordLoginSerializer(TokenObtainPairSerializer):
-    """Phone + password login for staff who set a password. Accepts local phone format."""
+class EmailLoginSerializer(serializers.Serializer):
+    """Admin and driver portal login."""
 
-    def validate(self, attrs):
+    email = serializers.EmailField()
+    password = serializers.CharField(trim_whitespace=False)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(trim_whitespace=False)
+    new_password = serializers.CharField(trim_whitespace=False)
+
+    def validate_current_password(self, value):
+        if not self.context["request"].user.check_password(value):
+            raise serializers.ValidationError(_("Your current password is not correct."))
+        return value
+
+    def validate_new_password(self, value):
         try:
-            attrs[self.username_field] = normalize_phone(attrs[self.username_field])
-        except DjangoValidationError:
-            pass  # let authentication fail with the generic message
-        return super().validate(attrs)
+            validate_password(value, self.context["request"].user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+        return value
 
 
 class MembershipSerializer(serializers.ModelSerializer):
@@ -66,6 +83,15 @@ class MeSerializer(serializers.ModelSerializer):
         model = User
         fields = ["id", "phone", "full_name", "email", "preferred_language", "memberships"]
         read_only_fields = ["id", "phone", "memberships"]
+
+    def validate_email(self, value):
+        value = (value or "").strip().lower()
+        others = User.objects.filter(email__iexact=value)
+        if self.instance:
+            others = others.exclude(pk=self.instance.pk)
+        if value and others.exists():
+            raise serializers.ValidationError(_("Another account already uses this email."))
+        return value
 
     def get_memberships(self, user):
         # Owners and managers still see a suspended company, so they can reach its billing.
