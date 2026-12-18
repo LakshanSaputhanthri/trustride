@@ -168,6 +168,12 @@ SMS_BACKEND = env("SMS_BACKEND", default="console")
 # Local testing only: every login code is this value. Ignored unless DEBUG is on and SMS
 # goes to the console, so it can never apply where real SMS are sent.
 OTP_FIXED_CODE = env("OTP_FIXED_CODE", default="000000") if DEBUG and SMS_BACKEND == "console" else ""
+
+# Local testing only: `manage.py create_dev_superadmin` makes this platform admin, and the
+# login name below works in place of its phone. Ignored unless DEBUG is on.
+DEV_SUPERADMIN_LOGIN = env("DEV_SUPERADMIN_LOGIN", default="superadmin") if DEBUG else ""
+DEV_SUPERADMIN_PHONE = env("DEV_SUPERADMIN_PHONE", default="+94770000000")
+DEV_SUPERADMIN_PASSWORD = env("DEV_SUPERADMIN_PASSWORD", default="") if DEBUG else ""
 NOTIFYLK_USER_ID = env("NOTIFYLK_USER_ID", default="")
 NOTIFYLK_API_KEY = env("NOTIFYLK_API_KEY", default="")
 NOTIFYLK_SENDER_ID = env("NOTIFYLK_SENDER_ID", default="NotifyDEMO")

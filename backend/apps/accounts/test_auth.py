@@ -194,3 +194,46 @@ def test_admin_login_accepts_local_phone(client, db):
     assert res.status_code == 302
     res = client.post("/super/login/", {"username": "0770000000", "password": "wrong"})
     assert res.status_code == 200  # form shown again with the error
+
+
+class TestDevSuperadmin:
+    def _command(self, settings, debug=True, password="userpassword"):
+        from django.core.management import call_command
+
+        settings.DEBUG = debug
+        settings.DEV_SUPERADMIN_PASSWORD = password
+        settings.DEV_SUPERADMIN_LOGIN = "superadmin" if debug else ""
+        call_command("create_dev_superadmin")
+
+    def test_creates_superadmin_once(self, settings):
+        self._command(settings)
+        self._command(settings)
+        user = User.objects.get(phone=settings.DEV_SUPERADMIN_PHONE)
+        assert user.is_superuser and user.is_staff and user.check_password("userpassword")
+
+    def test_skipped_without_debug(self, settings):
+        self._command(settings, debug=False)
+        assert not User.objects.filter(phone=settings.DEV_SUPERADMIN_PHONE).exists()
+
+    def test_login_with_superadmin_name(self, settings):
+        from django.contrib.auth import authenticate
+
+        self._command(settings)
+        assert authenticate(username="superadmin", password="userpassword") is not None
+        assert authenticate(username="superadmin", password="wrong") is None
+
+    def test_superadmin_name_ignored_without_debug(self, settings):
+        from django.contrib.auth import authenticate
+
+        self._command(settings)
+        settings.DEBUG = False
+        settings.DEV_SUPERADMIN_LOGIN = ""
+        assert authenticate(username="superadmin", password="userpassword") is None
+        assert authenticate(username=settings.DEV_SUPERADMIN_PHONE, password="userpassword") is not None
+
+
+def test_admin_dashboard_renders_for_superadmin(settings, client):
+    """The admin's language switcher needs language info for Sinhala."""
+    User.objects.create_superuser("0770000000", "pw")
+    client.login(username="0770000000", password="pw")
+    assert client.get("/super/").status_code == 200

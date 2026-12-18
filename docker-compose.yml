@@ -1,5 +1,5 @@
 # Local full stack. Company sites: http://abc.localhost:3000  Admin: http://admin.localhost:3000
-# Driver: http://driver.localhost:3000  Platform admin: http://localhost:8000/super/
+# Driver: http://driver.localhost:3000  Platform admin: http://localhost:8000/super/ (superadmin / userpassword)
 x-backend: &backend
   build: ./backend
   env_file: ./backend/.env
@@ -10,6 +10,8 @@ x-backend: &backend
     CELERY_TASK_ALWAYS_EAGER: "false"
     # "api" is how the web container reaches Django inside the compose network
     ALLOWED_HOSTS: localhost,127.0.0.1,api
+    # Local platform admin for /super/ (only with DEBUG=true): superadmin / userpassword
+    DEV_SUPERADMIN_PASSWORD: userpassword
   depends_on:
     db: { condition: service_healthy }
     redis: { condition: service_started }
@@ -33,7 +35,7 @@ services:
 
   api:
     <<: *backend
-    command: sh -c "python manage.py migrate && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3"
+    command: sh -c "python manage.py migrate && python manage.py create_dev_superadmin && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3"
     ports: ["8000:8000"]
 
   worker:

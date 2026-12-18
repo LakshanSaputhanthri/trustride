@@ -67,14 +67,16 @@ Run `make` to list every task.
 ```bash
 # Everything in Docker
 make up                 # builds and starts db, redis, api, worker, beat, web
-make superuser-docker   # once, in another terminal
 
 # Local with hot reload (Postgres + Redis from Docker, or your own)
 make services           # optional: start only Postgres + Redis in Docker
 make setup              # .env files, uv sync, pnpm install, migrate
-make superuser          # once
 make dev                # Django on :8000 and Next.js on :3000 together
 ```
+
+Both create a platform admin (no other data): log into `http://localhost:8000/super/` as
+`superadmin` / `userpassword`. This only works with `DEBUG=true`; the login name and password
+come from `DEV_SUPERADMIN_LOGIN` / `DEV_SUPERADMIN_PASSWORD` (phone: `DEV_SUPERADMIN_PHONE`).
 
 ## Run locally without Docker
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 24, pnpm, PostgreSQL. Redis is optional

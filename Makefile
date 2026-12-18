@@ -1,8 +1,9 @@
 # TrustRide — common tasks. Run `make` to list them.
 #
 # Two ways to run:
-#   Docker (everything in containers):  make up        then  make superuser
+#   Docker (everything in containers):  make up
 #   Local  (fast reload, Postgres in Docker or installed): make setup  then  make dev
+# Both create the platform admin for /super/: superadmin / userpassword (DEBUG only).
 
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
@@ -33,8 +34,9 @@ setup: env ## Local setup: install backend + frontend dependencies and migrate
 	cd $(FRONTEND) && pnpm install
 	$(UV) python manage.py compilemessages --ignore=.venv
 	$(MAKE) migrate
+	$(UV) python manage.py create_dev_superadmin
 	@echo
-	@echo "Done. Next: 'make superuser' (once), then 'make dev'."
+	@echo "Done. Next: 'make dev', then log into http://localhost:8000/super/ as superadmin / userpassword."
 
 # ---------------------------------------------------------------- local run
 
@@ -62,7 +64,7 @@ migrate: ## Apply database migrations
 makemigrations: ## Create new migrations from model changes
 	$(UV) python manage.py makemigrations
 
-superuser: ## Create a platform admin for /super/ (local)
+superuser: ## Create another platform admin for /super/ (local)
 	$(UV) python manage.py createsuperuser
 
 shell: ## Django shell (local)
@@ -108,7 +110,7 @@ ps: ## Show Docker services
 migrate-docker: ## Apply migrations in the api container
 	$(COMPOSE) exec api python manage.py migrate
 
-superuser-docker: ## Create a platform admin in the api container
+superuser-docker: ## Create another platform admin in the api container
 	$(COMPOSE) exec api python manage.py createsuperuser
 
 shell-docker: ## Django shell in the api container
