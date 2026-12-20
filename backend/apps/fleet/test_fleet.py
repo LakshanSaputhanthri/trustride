@@ -489,3 +489,41 @@ class TestPublicVehicles:
 
     def test_needs_company(self, api):
         assert api.get(self.URL).status_code == 404
+
+
+class TestPartnerVehicleOnCreate:
+    BODY = {"registration_no": "PV-1", "make": "Toyota", "model": "Prius", "ownership": "partner",
+            "driver_option": "self_drive", "daily_rate_cents": 1_000_000}
+
+    def owner_of(self, company):
+        return PartnerOwner.objects.create(company=company, name="Sunil", phone="0711111111")
+
+    def test_vehicle_and_agreement_created_together(self, owner, company):
+        p = self.owner_of(company)
+        terms = {"owner": p.pk, "payout_type": "fixed_per_hire", "hire_amount_cents": 500_000, "owner_percent": "50",
+                 "start_date": str(timezone.localdate())}
+        res = owner.post(V, {**self.BODY, "agreement": terms}, format="json")
+        assert res.status_code == 201, res.data
+        a = PartnerAgreement.objects.get(vehicle_id=res.data["id"])
+        assert (a.owner, a.payout_type, a.hire_amount_cents, a.owner_percent) == (p, "fixed_per_hire", 500_000, None)
+
+    def test_terms_must_match_the_portion_type(self, owner, company):
+        p = self.owner_of(company)
+        res = owner.post(V, {**self.BODY, "agreement": {"owner": p.pk, "payout_type": "percent", "start_date": "2026-01-01"}}, format="json")
+        assert res.status_code == 400 and "owner_percent" in res.data["agreement"]
+        assert not Vehicle.objects.exists()
+
+    def test_only_for_partner_vehicles_and_this_companys_partners(self, owner, company, other_company):
+        p = self.owner_of(company)
+        terms = {"owner": p.pk, "payout_type": "percent", "owner_percent": "70", "start_date": "2026-01-01"}
+        res = owner.post(V, {**self.BODY, "ownership": "owned", "agreement": terms}, format="json")
+        assert res.status_code == 400 and "agreement" in res.data
+        stranger = self.owner_of(other_company)
+        res = owner.post(V, {**self.BODY, "agreement": {**terms, "owner": stranger.pk}}, format="json")
+        assert res.status_code == 400 and "owner" in res.data["agreement"]
+
+    def test_staff_cannot_set_terms(self, staff, company):
+        p = self.owner_of(company)
+        terms = {"owner": p.pk, "payout_type": "percent", "owner_percent": "70", "start_date": "2026-01-01"}
+        res = staff.post(V, {**self.BODY, "agreement": terms}, format="json")
+        assert res.status_code == 400 and "agreement" in res.data

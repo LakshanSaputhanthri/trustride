@@ -13,6 +13,7 @@ from django.db.models import Avg, Count, F, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncMonth
 from django.utils import timezone
 
+from apps.accounts.models import Membership
 from apps.bookings.models import Booking
 from apps.feedback.models import Review
 from apps.fleet.models import PartnerAgreement, Vehicle
@@ -83,7 +84,28 @@ def overview(company, year: int, month: int) -> dict:
     created = Booking.objects.for_company(company).filter(created_at__gte=start, created_at__lt=end).exclude(status=S.DRAFT)
     reviews = Review.objects.for_company(company).filter(created_at__gte=start, created_at__lt=end)
 
-    # Last 12 months for the trend chart.
+    return {
+        "period": {"year": year, "month": month},
+        "earned_cents": _sum(done, GRAND),
+        "trips_completed": done.count(),
+        "rental_days": _sum(done, "days"),
+        "extra_km_cents": _sum(done, "extra_km_cents"),
+        "bookings_made": created.count(),
+        "bookings_cancelled": created.filter(status=S.CANCELLED).count(),
+        "website_share": round(100 * created.filter(source="website").count() / created.count()) if created.count() else None,
+        "cash": _cash(company, start, end),
+        "outstanding": outstanding(company),
+        "rating": {
+            "average": round(reviews.aggregate(a=Avg("rating"))["a"], 2) if reviews.exists() else None,
+            "count": reviews.count(),
+        },
+        "series": revenue_series(company, year, month),
+    }
+
+
+def revenue_series(company, year: int, month: int) -> list[dict]:
+    """Earned and cash received for the 12 months ending with this one."""
+    end = month_bounds(year, month)[3]
     series_start = month_bounds(*_add_months(year, month, -11))[2]
     earned_by = {
         r["m"].date(): r["v"]
@@ -106,23 +128,110 @@ def overview(company, year: int, month: int) -> dict:
         y, m = _add_months(year, month, i)
         key = date(y, m, 1)
         series.append({"year": y, "month": m, "earned_cents": earned_by.get(key, 0), "cash_cents": cash_by.get(key, 0)})
+    return series
 
+
+# Hires that went ahead: confirmed, on the road or finished.
+HIRED = [S.CONFIRMED, S.ONGOING, S.COMPLETED]
+
+
+def dashboard(company, year: int, month: int) -> dict:
+    """Hires starting in the month, per vehicle (count and booked value) and per
+    driver (count and days), plus the 12-month revenue trend."""
+    _first, _last, start, end = month_bounds(year, month)
+    hires = Booking.objects.for_company(company).filter(status__in=HIRED, start_at__gte=start, start_at__lt=end)
+    by_vehicle = (
+        hires.values("vehicle_id", "vehicle__registration_no", "vehicle__make", "vehicle__model")
+        .annotate(n=Count("id"), v=Sum(GRAND))
+        .order_by("-v", "-n", "vehicle__registration_no")
+    )
+    by_driver = (
+        hires.filter(driver__isnull=False)
+        .values("driver_id", "driver__full_name", "driver__phone")
+        .annotate(n=Count("id"), d=Sum("days"))
+        .order_by("-n", "-d", "driver__full_name")
+    )
     return {
         "period": {"year": year, "month": month},
-        "earned_cents": _sum(done, GRAND),
-        "trips_completed": done.count(),
-        "rental_days": _sum(done, "days"),
-        "extra_km_cents": _sum(done, "extra_km_cents"),
-        "bookings_made": created.count(),
-        "bookings_cancelled": created.filter(status=S.CANCELLED).count(),
-        "website_share": round(100 * created.filter(source="website").count() / created.count()) if created.count() else None,
-        "cash": _cash(company, start, end),
-        "outstanding": outstanding(company),
-        "rating": {
-            "average": round(reviews.aggregate(a=Avg("rating"))["a"], 2) if reviews.exists() else None,
-            "count": reviews.count(),
-        },
-        "series": series,
+        "hires": hires.count(),
+        "income_cents": _sum(hires, GRAND),
+        "vehicles": [
+            {
+                "vehicle_id": r["vehicle_id"],
+                "registration_no": r["vehicle__registration_no"],
+                "name": f'{r["vehicle__make"]} {r["vehicle__model"]}',
+                "hires": r["n"],
+                "income_cents": r["v"] or 0,
+            }
+            for r in by_vehicle
+        ],
+        "drivers": [
+            {"user_id": r["driver_id"], "name": r["driver__full_name"] or r["driver__phone"], "hires": r["n"], "days": r["d"] or 0}
+            for r in by_driver
+        ],
+        "series": revenue_series(company, year, month),
+    }
+
+
+def payroll_payouts(company, year: int, month: int) -> dict:
+    """Salaries for the month. Uses the payroll run once it exists; before that,
+    an estimate worked out the same way from pay profiles, trips and attendance
+    so far (without office adjustments)."""
+    from apps.payroll import services as payroll
+    from apps.payroll.models import PayrollRun, Payslip
+
+    run = PayrollRun.objects.for_company(company).filter(year=year, month=month).first()
+    if run:
+        slips = list(run.payslips.select_related("user"))
+        source = run.status  # draft | finalized
+    else:
+        run_ = PayrollRun(company=company, year=year, month=month)
+        payroll._copy_rates(run_)
+        slips = []
+        for profile in payroll._active_profiles(company):
+            slip = Payslip(company=company, run=run_, user=profile.user)
+            payroll._fill_from_profile(slip, profile, run_)
+            slips.append(payroll.compute(slip, run_))
+        source = "estimate"
+    roles = dict(
+        Membership.objects.filter(company=company, user_id__in=[s.user_id for s in slips], is_active=True).values_list("user_id", "role")
+    )
+    items = [
+        {
+            "user_id": s.user_id,
+            "name": s.employee_name,
+            "designation": s.designation,
+            "role": roles.get(s.user_id, ""),
+            "trips": s.trips_count,
+            "gross_cents": s.gross_cents,
+            "net_cents": s.net_cents,
+            "employer_cents": s.epf_employer_cents + s.etf_cents,
+            "paid_at": s.paid_at,
+            "bank_name": s.bank_name,
+            "account_no": s.account_no,
+        }
+        for s in sorted(slips, key=lambda s: (roles.get(s.user_id) != "driver", s.employee_name))
+    ]
+    net = sum(i["net_cents"] for i in items)
+    return {
+        "source": source,
+        "run_id": run.pk if run else None,
+        "items": items,
+        "net_cents": net,
+        "employer_cents": sum(i["employer_cents"] for i in items),
+        "paid_cents": sum(i["net_cents"] for i in items if i["paid_at"]),
+    }
+
+
+def payouts(company, year: int, month: int) -> dict:
+    """Everything the company pays out for the month: salaries and partner shares."""
+    salaries = payroll_payouts(company, year, month)
+    partners = partner_payouts(company, year, month)
+    return {
+        "period": {"year": year, "month": month},
+        "salaries": salaries,
+        "partners": partners,
+        "total_cents": salaries["net_cents"] + salaries["employer_cents"] + partners["total_cents"],
     }
 
 
@@ -140,6 +249,8 @@ def _terms(a) -> str:
     if a.payout_type == PartnerAgreement.PayoutType.PERCENT:
         p = a.owner_percent
         return f"{int(p) if p == int(p) else p.normalize()}%"
+    if a.payout_type == PartnerAgreement.PayoutType.FIXED_PER_HIRE:
+        return "per_hire"
     return "fixed"
 
 
@@ -160,6 +271,8 @@ def _owner_shares(company, vehicle_id, agreements, first: date, last: date, mont
         earned = _sum(trips, GRAND)
         if a.payout_type == PartnerAgreement.PayoutType.PERCENT:
             share = pct(earned, a.owner_percent)
+        elif a.payout_type == PartnerAgreement.PayoutType.FIXED_PER_HIRE:
+            share = trips.count() * a.hire_amount_cents
         else:
             share = round(a.monthly_amount_cents * active_days / month_days)
         out.append(
@@ -235,7 +348,7 @@ def partner_payouts(company, year: int, month: int) -> dict:
         for sh in r["shares"]:
             o = owners.setdefault(sh["owner"]["id"], {"owner_id": sh["owner"]["id"], "name": sh["owner"]["name"], "vehicles": [], "payable_cents": 0})
             o["vehicles"].append(
-                {k: r[k] for k in ("registration_no", "name", "days_rented")}
+                {k: r[k] for k in ("vehicle_id", "registration_no", "name", "days_rented")}
                 | {"trips": sh["trips"], "earned_cents": sh["earned_cents"], "owner_share_cents": sh["share_cents"], "terms": sh["terms"]}
             )
             o["payable_cents"] += sh["share_cents"]
@@ -249,6 +362,69 @@ def partner_payouts(company, year: int, month: int) -> dict:
     for o in items:
         o.update(bank.get(o["owner_id"], {}))
     return {"period": data["period"], "owners": items, "total_cents": sum(o["payable_cents"] for o in items)}
+
+
+def partner_detail(company, owner, year: int, month: int) -> dict:
+    """One partner: their vehicles and agreements, what each vehicle earned and the
+    partner's share for the month, and the last 12 months of shares."""
+    today = timezone.localdate()
+    vehicles: dict[int, dict] = {}
+    for a in PartnerAgreement.objects.for_company(company).filter(owner=owner).select_related("vehicle").order_by("start_date"):
+        v = vehicles.setdefault(
+            a.vehicle_id,
+            {
+                "vehicle_id": a.vehicle_id,
+                "registration_no": a.vehicle.registration_no,
+                "name": f"{a.vehicle.make} {a.vehicle.model}",
+                "status": a.vehicle.status,
+                "agreements": [],
+                "current": False,
+            },
+        )
+        current = a.start_date <= today and (a.end_date is None or a.end_date >= today)
+        v["current"] = v["current"] or current
+        v["agreements"].append(
+            {
+                "id": a.pk,
+                "terms": _terms(a),
+                "start_date": a.start_date,
+                "end_date": a.end_date,
+                "current": current,
+            }
+        )
+
+    def mine(y, m):
+        data = partner_payouts(company, y, m)
+        return next((o for o in data["owners"] if o["owner_id"] == owner.pk), None)
+
+    this = mine(year, month)
+    history = []
+    for i in range(-11, 1):
+        y, m = _add_months(year, month, i)
+        o = this if i == 0 else mine(y, m)
+        rows = o["vehicles"] if o else []
+        history.append(
+            {
+                "year": y,
+                "month": m,
+                "trips": sum(r["trips"] for r in rows),
+                "earned_cents": sum(r["earned_cents"] for r in rows),
+                "owner_share_cents": o["payable_cents"] if o else 0,
+            }
+        )
+    return {
+        "period": {"year": year, "month": month},
+        "owner": {"id": owner.pk, "name": owner.name},
+        "vehicles": sorted(vehicles.values(), key=lambda v: (not v["current"], v["registration_no"])),
+        "month": {
+            "rows": this["vehicles"] if this else [],
+            "earned_cents": sum(r["earned_cents"] for r in this["vehicles"]) if this else 0,
+            "payable_cents": this["payable_cents"] if this else 0,
+        },
+        "history": history,
+        "year_earned_cents": sum(h["earned_cents"] for h in history),
+        "year_share_cents": sum(h["owner_share_cents"] for h in history),
+    }
 
 
 def parse_month(value: str | None, today: date) -> tuple[int, int]:

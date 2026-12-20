@@ -1,11 +1,13 @@
 import csv
 
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import ADMIN_ROLES, has_company_role
+from apps.fleet.models import PartnerOwner
 
 from . import services
 
@@ -20,6 +22,22 @@ class _Report(APIView):
 class OverviewView(_Report):
     def get(self, request):
         return Response(services.overview(request.company, *self.month(request)))
+
+
+class DashboardView(_Report):
+    def get(self, request):
+        return Response(services.dashboard(request.company, *self.month(request)))
+
+
+class PayoutsView(_Report):
+    def get(self, request):
+        return Response(services.payouts(request.company, *self.month(request)))
+
+
+class PartnerDetailView(_Report):
+    def get(self, request, pk):
+        owner = get_object_or_404(PartnerOwner.objects.for_company(request.company), pk=pk)
+        return Response(services.partner_detail(request.company, owner, *self.month(request)))
 
 
 class VehiclesView(_Report):

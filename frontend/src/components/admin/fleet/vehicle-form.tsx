@@ -4,10 +4,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useAdmin } from "@/lib/admin/context";
+import { ApiError, type Page } from "@/lib/api";
+import { useResource } from "@/lib/admin/use-resource";
 import { centsToRupees, rupeesToCents } from "@/lib/format";
 
 import { Alert, apiErrors, Button, Card, Checkbox, Field, Input, Select, Textarea } from "../ui";
-import type { Vehicle } from "./types";
+import { PORTION_FIELD, PortionFields, type PayoutType } from "./partner-portion";
+import type { PartnerOwner, Vehicle } from "./types";
 
 type FormState = Record<string, string | boolean>;
 
@@ -43,7 +46,7 @@ function initial(v?: Vehicle): FormState {
 const int = (s: string | boolean) => (s === "" ? null : Number(s));
 
 export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?: (v: Vehicle) => void }) {
-  const { t, request, href } = useAdmin();
+  const { t, request, href, isAdmin } = useAdmin();
   const router = useRouter();
   const f = t.fleet.fields;
   const c = t.fleet.choices;
@@ -55,6 +58,15 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
   const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((s) => ({ ...s, [key]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value }));
   const str = (key: string) => String(form[key] ?? "");
+
+  // Partner-owned vehicle being added: link it to its owner and set their portion now.
+  const askPartner = !vehicle && form.ownership === "partner" && isAdmin;
+  const owners = useResource<Page<PartnerOwner>>(askPartner ? "/fleet/partners/?is_active=true&page_size=200" : null);
+  const [partner, setPartner] = useState("");
+  const [newPartner, setNewPartner] = useState<{ name: string; phone: string } | null>(null);
+  const [payout, setPayout] = useState<PayoutType>("percent");
+  const [portion, setPortion] = useState("");
+  const [since, setSince] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Colombo" }));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -88,6 +100,31 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
     };
     if (!vehicle) body.current_odometer_km = int(form.current_odometer_km) ?? 0;
     try {
+      if (askPartner) {
+        let ownerId = partner;
+        if (newPartner) {
+          try {
+            const created = await request<PartnerOwner>("/fleet/partners/", { body: newPartner });
+            ownerId = String(created.id);
+            setPartner(ownerId);
+            setNewPartner(null);
+            owners.reload();
+          } catch (err) {
+            const r = apiErrors(err, t.auth.genericError);
+            setErrors({ partner_name: r.fields.name, partner_phone: r.fields.phone });
+            setGeneral(r.general);
+            return;
+          }
+        }
+        if (ownerId) {
+          body.agreement = {
+            owner: Number(ownerId),
+            payout_type: payout,
+            [PORTION_FIELD[payout]]: payout === "percent" ? portion : rupeesToCents(portion),
+            start_date: since,
+          };
+        }
+      }
       const saved = vehicle
         ? await request<Vehicle>(`/fleet/vehicles/${vehicle.id}/`, { method: "PATCH", body })
         : await request<Vehicle>("/fleet/vehicles/", { body });
@@ -102,7 +139,16 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
         daily_rate_with_driver_cents: "daily_rate_with_driver",
         deposit_cents: "deposit",
       };
-      setErrors(Object.fromEntries(Object.entries(fields).map(([k, v]) => [rename[k] ?? k, v])));
+      const mapped = Object.fromEntries(Object.entries(fields).map(([k, v]) => [rename[k] ?? k, v]));
+      // Errors in the partner terms come back nested under "agreement".
+      const nested = err instanceof ApiError ? (err.data as Record<string, unknown> | null)?.agreement : null;
+      if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+        const n = nested as Record<string, string[]>;
+        mapped.partner = n.owner?.[0];
+        mapped.portion = n[PORTION_FIELD[payout]]?.[0];
+        mapped.since = n.start_date?.[0];
+      }
+      setErrors(mapped);
       setGeneral(general);
     } finally {
       setBusy(false);
@@ -159,6 +205,59 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
           <Checkbox label={f.show_on_website} checked={Boolean(form.show_on_website)} onChange={set("show_on_website")} />
         </div>
       </Card>
+
+      {!vehicle && form.ownership === "partner" && (
+        <Card title={t.fleet.agreement.partnerCard}>
+          {!isAdmin ? (
+            <p className="text-sm text-zinc-500">{t.fleet.agreement.adminOnly}</p>
+          ) : (
+            <>
+              <p className="mb-3 text-sm text-zinc-500">{t.fleet.agreement.partnerHint}</p>
+              <div className={grid}>
+                {newPartner ? (
+                  <>
+                    <Field label={t.fleet.partner.name} error={errors.partner_name}>
+                      <Input value={newPartner.name} onChange={(e) => setNewPartner({ ...newPartner, name: e.target.value })} required />
+                    </Field>
+                    <Field label={t.fleet.partner.phone} error={errors.partner_phone}>
+                      <Input value={newPartner.phone} onChange={(e) => setNewPartner({ ...newPartner, phone: e.target.value })} required />
+                    </Field>
+                    <div className="flex items-end">
+                      <Button tone="ghost" onClick={() => setNewPartner(null)}>
+                        {t.fleet.agreement.pickExisting}
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Field label={t.fleet.fields.owner} error={errors.partner}>
+                      <Select
+                        value={partner}
+                        onChange={(e) => setPartner(e.target.value)}
+                        options={(owners.data?.results ?? []).map((o) => [String(o.id), `${o.name} · ${o.phone}`] as [string, string])}
+                        placeholder={t.fleet.agreement.later}
+                      />
+                    </Field>
+                    <div className="flex items-end">
+                      <Button tone="ghost" onClick={() => setNewPartner({ name: "", phone: "" })}>
+                        + {t.fleet.partner.add}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
+              {(partner || newPartner) && (
+                <div className={`${grid} mt-4`}>
+                  <PortionFields payout={payout} amount={portion} onPayout={setPayout} onAmount={setPortion} error={errors.portion} />
+                  <Field label={t.fleet.agreement.start_date} error={errors.since}>
+                    <Input type="date" value={since} onChange={(e) => setSince(e.target.value)} required />
+                  </Field>
+                </div>
+              )}
+            </>
+          )}
+        </Card>
+      )}
 
       <Card>
         <div className={grid}>

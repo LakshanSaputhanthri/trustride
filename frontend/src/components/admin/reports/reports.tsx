@@ -171,7 +171,7 @@ function VehiclesTab({ month }: { month: string }) {
               <span className="font-medium">{r.registration_no}</span>
               <span className="block text-xs text-zinc-500">
                 {r.name}
-                {r.shares.map((sh) => ` · ${sh.owner.name} (${sh.terms === "fixed" ? rp.fixed : sh.terms})`).join("")}
+                {r.shares.map((sh) => ` · ${sh.owner.name} (${(sh.terms === "fixed" ? rp.fixed : sh.terms === "per_hire" ? rp.perHire : sh.terms)})`).join("")}
               </span>
             </Td>
             <Td className="tabular-nums">{r.trips}</Td>
@@ -239,7 +239,7 @@ function PartnersTab({ month }: { month: string }) {
                     <span className="font-medium">{v.registration_no}</span> · {v.name} · {fill(rp.trips, { n: v.trips, days: v.days_rented })}
                   </span>
                   <span className="tabular-nums">
-                    {formatLKR(v.earned_cents)} × {v.terms === "fixed" ? rp.fixed : v.terms} ={" "}
+                    {formatLKR(v.earned_cents)} × {(v.terms === "fixed" ? rp.fixed : v.terms === "per_hire" ? rp.perHire : v.terms)} ={" "}
                     <span className="font-semibold">{formatLKR(v.owner_share_cents)}</span>
                   </span>
                 </li>

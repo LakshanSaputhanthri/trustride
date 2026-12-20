@@ -1,18 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { useAdmin } from "@/lib/admin/context";
 import { useResource } from "@/lib/admin/use-resource";
 import type { Page } from "@/lib/api";
 
-import { Alert, apiErrors, Badge, Button, Card, Checkbox, Empty, Field, Input, Loading, PageHeader, Table, Td, Textarea } from "../ui";
+import { Alert, apiErrors, Badge, Button, LinkButton, Card, Checkbox, Empty, Field, Input, Loading, PageHeader, Table, Td, Textarea } from "../ui";
 import type { PartnerOwner } from "./types";
 
 const FIELDS = ["name", "phone", "email", "nic", "bank_name", "bank_branch", "bank_account_name", "bank_account_no"] as const;
 
 export function PartnersPage() {
-  const { t, request, isAdmin } = useAdmin();
+  const { t, request, isAdmin, href } = useAdmin();
   const [search, setSearch] = useState("");
   const { data, reload, loading } = useResource<Page<PartnerOwner>>(`/fleet/partners/?search=${encodeURIComponent(search)}`);
   const [editing, setEditing] = useState<PartnerOwner | "new" | null>(null);
@@ -50,7 +51,10 @@ export function PartnersPage() {
           {data?.results.map((o) => (
             <tr key={o.id}>
               <Td className="font-medium">
-                {o.name} {!o.is_active && <Badge>{t.fleet.choices.status.inactive}</Badge>}
+                <Link href={href(`/fleet/partners/${o.id}`)} className="underline-offset-2 hover:underline">
+                  {o.name}
+                </Link>{" "}
+                {!o.is_active && <Badge>{t.fleet.choices.status.inactive}</Badge>}
               </Td>
               <Td>{o.phone}</Td>
               <Td>{o.nic || "-"}</Td>
@@ -60,6 +64,9 @@ export function PartnersPage() {
               </Td>
               <Td>{o.vehicle_count}</Td>
               <Td className="whitespace-nowrap text-right">
+                <LinkButton tone="ghost" href={href(`/fleet/partners/${o.id}`)}>
+                  {p.view}
+                </LinkButton>
                 <Button tone="ghost" onClick={() => setEditing(o)}>
                   {t.ui.edit}
                 </Button>
@@ -77,7 +84,7 @@ export function PartnersPage() {
   );
 }
 
-function PartnerForm({ owner, onDone }: { owner?: PartnerOwner; onDone: (saved: boolean) => void }) {
+export function PartnerForm({ owner, onDone }: { owner?: PartnerOwner; onDone: (saved: boolean) => void }) {
   const { t, request } = useAdmin();
   const p = t.fleet.partner;
   const [errors, setErrors] = useState<Record<string, string>>({});

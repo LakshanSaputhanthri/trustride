@@ -291,6 +291,17 @@ class AdminBookingViewSet(TenantScopedViewSet):
             raise ValidationError({"driver": _("Choose an active driver of this company.")})
         return member.user
 
+    @action(detail=False, methods=["get"])
+    def new_count(self, request):
+        """Customer (website) bookings made after `since`, for the sidebar badge.
+        Drafts don't count: the customer hasn't sent them yet."""
+        since = parse_datetime(request.query_params.get("since", "") or "")
+        if since is None:
+            raise ValidationError({"since": _("Give a date and time.")})
+        qs = Booking.objects.for_company(self.get_company()).filter(source=Booking.Source.WEBSITE, created_at__gt=since)
+        qs = qs.exclude(status__in=[Booking.Status.DRAFT, Booking.Status.EXPIRED])
+        return Response({"count": qs.count(), "now": timezone.now()})
+
     @action(detail=True, methods=["post"])
     def hold(self, request, pk=None):
         """Reserve the vehicle while waiting for the customer's advance."""

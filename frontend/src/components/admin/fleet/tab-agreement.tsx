@@ -5,9 +5,10 @@ import { useState } from "react";
 import { useAdmin } from "@/lib/admin/context";
 import { useResource } from "@/lib/admin/use-resource";
 import type { Page } from "@/lib/api";
-import { formatDate, formatLKR, rupeesToCents } from "@/lib/format";
+import { formatDate, rupeesToCents } from "@/lib/format";
 
 import { Alert, apiErrors, Button, Card, Empty, Field, Input, Select, Table, Td } from "../ui";
+import { PORTION_FIELD, PortionFields, portionText, type PayoutType } from "./partner-portion";
 import type { Agreement, PartnerOwner, Vehicle } from "./types";
 
 export function AgreementTab({ vehicle, onChange }: { vehicle: Vehicle; onChange: () => void }) {
@@ -16,8 +17,7 @@ export function AgreementTab({ vehicle, onChange }: { vehicle: Vehicle; onChange
   const [adding, setAdding] = useState(false);
   const a = t.fleet.agreement;
 
-  const payout = (ag: Agreement) =>
-    ag.payout_type === "percent" ? `${Number(ag.owner_percent)}%` : `${formatLKR(ag.monthly_amount_cents)} / month`;
+  const payout = (ag: Agreement) => portionText(t, ag);
 
   return (
     <div className="flex flex-col gap-4">
@@ -69,7 +69,7 @@ function AgreementForm({ vehicleId, onDone }: { vehicleId: number; onDone: (save
   const { t, request } = useAdmin();
   const a = t.fleet.agreement;
   const owners = useResource<Page<PartnerOwner>>("/fleet/partners/?is_active=true&page_size=100");
-  const [payout, setPayout] = useState("percent");
+  const [payout, setPayout] = useState<PayoutType>("percent");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,13 +78,10 @@ function AgreementForm({ vehicleId, onDone }: { vehicleId: number; onDone: (save
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     fd.set("vehicle", String(vehicleId));
-    if (payout === "fixed_monthly") {
-      fd.set("monthly_amount_cents", String(rupeesToCents(String(fd.get("monthly_amount") ?? "")) ?? ""));
-      fd.delete("owner_percent");
-    }
-    fd.delete("monthly_amount");
+    const amount = String(fd.get("portion") ?? "");
+    fd.delete("portion");
+    fd.set(PORTION_FIELD[payout], payout === "percent" ? amount : String(rupeesToCents(amount) ?? ""));
     if (!fd.get("end_date")) fd.delete("end_date");
-    if (!fd.get("monthly_amount_cents")) fd.delete("monthly_amount_cents");
     const file = fd.get("document");
     if (file instanceof File && file.size === 0) fd.delete("document");
     setBusy(true);
@@ -95,7 +92,7 @@ function AgreementForm({ vehicleId, onDone }: { vehicleId: number; onDone: (save
       onDone(true);
     } catch (err) {
       const r = apiErrors(err, t.auth.genericError);
-      setErrors({ ...r.fields, monthly_amount: r.fields.monthly_amount_cents });
+      setErrors({ ...r.fields, portion: r.fields[PORTION_FIELD[payout]] });
       setGeneral(r.general);
     } finally {
       setBusy(false);
@@ -110,18 +107,7 @@ function AgreementForm({ vehicleId, onDone }: { vehicleId: number; onDone: (save
         <Field label={t.fleet.fields.owner} error={errors.owner}>
           <Select name="owner" options={ownerOptions} placeholder="—" required />
         </Field>
-        <Field label={a.payout_type}>
-          <Select name="payout_type" value={payout} onChange={(e) => setPayout(e.target.value)} options={t.fleet.choices.payout_type} />
-        </Field>
-        {payout === "percent" ? (
-          <Field label={a.owner_percent} error={errors.owner_percent}>
-            <Input type="number" name="owner_percent" min={0.01} max={100} step="0.01" required />
-          </Field>
-        ) : (
-          <Field label={a.monthly_amount} error={errors.monthly_amount}>
-            <Input type="number" name="monthly_amount" min={0} step="0.01" required />
-          </Field>
-        )}
+        <PortionFields payout={payout} onPayout={setPayout} error={errors.portion} names={{ payout: "payout_type", amount: "portion" }} />
         <Field label={a.start_date} error={errors.start_date}>
           <Input type="date" name="start_date" required />
         </Field>

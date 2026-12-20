@@ -49,7 +49,10 @@ class VehicleViewSet(TenantScopedViewSet):
     def perform_create(self, serializer):
         with transaction.atomic():
             initial_km = serializer.validated_data.pop("current_odometer_km", 0)
+            agreement = serializer.validated_data.pop("agreement", None)
             vehicle = serializer.save(company=self.get_company(), current_odometer_km=0)
+            if agreement:
+                PartnerAgreement.objects.create(company=vehicle.company, vehicle=vehicle, **agreement)
             if initial_km:
                 record_odometer(vehicle, initial_km, user=self.request.user, note="Initial reading")
 

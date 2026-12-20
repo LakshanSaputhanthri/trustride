@@ -242,7 +242,8 @@ class PartnerAgreement(TenantScopedModel):
     may not overlap in time (enforced by the database)."""
 
     class PayoutType(models.TextChoices):
-        PERCENT = "percent", _("Percentage of rental income")
+        PERCENT = "percent", _("Percentage of each hire")
+        FIXED_PER_HIRE = "fixed_per_hire", _("Fixed amount per hire")
         FIXED_MONTHLY = "fixed_monthly", _("Fixed monthly amount")
 
     vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name="agreements")
@@ -252,6 +253,9 @@ class PartnerAgreement(TenantScopedModel):
         max_digits=5, decimal_places=2, null=True, blank=True, help_text=_("Owner's share, e.g. 70.00")
     )
     monthly_amount_cents = models.PositiveBigIntegerField(null=True, blank=True)
+    hire_amount_cents = models.PositiveBigIntegerField(
+        null=True, blank=True, help_text=_("Paid to the owner for each finished hire")
+    )
     start_date = models.DateField()
     end_date = models.DateField(null=True, blank=True, help_text=_("Empty = no end date"))
     document = models.FileField(upload_to=private_upload("agreements"), blank=True)
@@ -268,6 +272,7 @@ class PartnerAgreement(TenantScopedModel):
                 condition=(
                     Q(payout_type="percent", owner_percent__gt=0, owner_percent__lte=100)
                     | Q(payout_type="fixed_monthly", monthly_amount_cents__isnull=False)
+                    | Q(payout_type="fixed_per_hire", hire_amount_cents__isnull=False)
                 ),
                 name="agreement_payout_terms",
             ),

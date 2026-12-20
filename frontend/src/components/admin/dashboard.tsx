@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { useAdmin } from "@/lib/admin/context";
 import { useResource } from "@/lib/admin/use-resource";
-import { formatDate, formatKm } from "@/lib/format";
+import { formatDate, formatKm, formatLKR, formatMonth } from "@/lib/format";
 import { fill } from "@/lib/i18n";
 
-import { Badge, Card, Loading, PageHeader } from "./ui";
+import { BarList } from "./reports/bar-list";
+import { EarnedChart, type SeriesPoint } from "./reports/earned-chart";
+import { thisMonth } from "./reports/payouts";
+import { Badge, Card, Input, Loading, PageHeader } from "./ui";
 
 type Summary = {
   vehicles: { total: number; by_status: Record<string, number> };
@@ -23,8 +27,79 @@ type Summary = {
   };
 };
 
+type Hires = {
+  period: { year: number; month: number };
+  hires: number;
+  income_cents: number;
+  vehicles: { vehicle_id: number; registration_no: string; name: string; hires: number; income_cents: number }[];
+  drivers: { user_id: number; name: string; hires: number; days: number }[];
+  series: SeriesPoint[];
+};
+
+/** Owners and managers: hires per vehicle and per driver, and the revenue trend. */
+function BusinessCharts() {
+  const { t, lang } = useAdmin();
+  const d = t.dash;
+  const [month, setMonth] = useState(thisMonth());
+  const { data } = useResource<Hires>(`/reports/dashboard/?month=${month}`);
+  const count = (n: number) => String(n);
+  return (
+    <section className="mb-6 flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{d.title}</h2>
+          {data && (
+            <p className="text-sm text-zinc-500">
+              {fill(d.summary, { n: data.hires, amount: formatLKR(data.income_cents), month: formatMonth(data.period.year, data.period.month, lang) })}
+            </p>
+          )}
+        </div>
+        <Input type="month" className="w-44" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label={t.reports.month} />
+      </div>
+      {!data ? (
+        <Loading />
+      ) : (
+        <>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <Card>
+              <BarList
+                title={d.vehicles}
+                nameLabel={t.reports.vehicle}
+                tableLabel={d.table}
+                empty={d.noHires}
+                columns={[
+                  { title: d.hires, format: count },
+                  { title: d.income, format: formatLKR, wide: true },
+                ]}
+                rows={data.vehicles.map((v) => ({ key: v.vehicle_id, label: v.registration_no, sub: v.name, values: [v.hires, v.income_cents] }))}
+              />
+            </Card>
+            <Card>
+              <BarList
+                title={d.drivers}
+                nameLabel={d.driver}
+                tableLabel={d.table}
+                empty={d.noDriverHires}
+                columns={[
+                  { title: d.hires, format: count },
+                  { title: d.days, format: count },
+                ]}
+                rows={data.drivers.map((x) => ({ key: x.user_id, label: x.name, values: [x.hires, x.days] }))}
+              />
+            </Card>
+          </div>
+          <Card>
+            <EarnedChart series={data.series} selected={data.period} />
+          </Card>
+          <p className="text-xs text-zinc-500">{d.hint}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Dashboard() {
-  const { t, lang, href } = useAdmin();
+  const { t, lang, href, isAdmin } = useAdmin();
   const { data } = useResource<Summary>("/fleet/summary/");
   const s = t.fleet.summary;
   if (!data) return <Loading />;
@@ -41,6 +116,7 @@ export function Dashboard() {
   return (
     <>
       <PageHeader title={t.admin.nav.dashboard} />
+      {isAdmin && <BusinessCharts />}
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
         {stats.map((st) => (
           <div key={st.label} className="rounded-xl border border-zinc-200 bg-white p-4">

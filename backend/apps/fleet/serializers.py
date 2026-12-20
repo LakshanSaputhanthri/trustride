@@ -3,6 +3,7 @@ import os
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
+from apps.accounts.permissions import ADMIN_ROLES
 from apps.core.serializers import TenantModelSerializer
 
 from .models import (
@@ -51,6 +52,47 @@ class PartnerOwnerSerializer(TenantModelSerializer):
         return obj.agreements.values("vehicle").distinct().count()
 
 
+AMOUNT_FIELD = {
+    PartnerAgreement.PayoutType.PERCENT: "owner_percent",
+    PartnerAgreement.PayoutType.FIXED_PER_HIRE: "hire_amount_cents",
+    PartnerAgreement.PayoutType.FIXED_MONTHLY: "monthly_amount_cents",
+}
+
+
+def check_payout_terms(attrs, get):
+    """The owner's portion: a percentage of each hire, a fixed amount per hire or a
+    fixed amount per month. Only the field for the chosen type is kept."""
+    payout = get("payout_type")
+    if payout not in AMOUNT_FIELD:
+        return
+    if payout == PartnerAgreement.PayoutType.PERCENT:
+        value = get("owner_percent")
+        if value is None or not (0 < value <= 100):
+            raise serializers.ValidationError({"owner_percent": _("Enter the owner's share between 0 and 100.")})
+    elif get(AMOUNT_FIELD[payout]) is None:
+        message = (
+            _("Enter the amount per hire.")
+            if payout == PartnerAgreement.PayoutType.FIXED_PER_HIRE
+            else _("Enter the monthly amount.")
+        )
+        raise serializers.ValidationError({AMOUNT_FIELD[payout]: message})
+    for field in AMOUNT_FIELD.values():
+        if field != AMOUNT_FIELD[payout]:
+            attrs[field] = None
+
+
+class NewVehicleAgreementSerializer(TenantModelSerializer):
+    """The partner and their portion, given while adding a partner-owned vehicle."""
+
+    class Meta:
+        model = PartnerAgreement
+        fields = ["owner", "payout_type", "owner_percent", "hire_amount_cents", "monthly_amount_cents", "start_date"]
+
+    def validate(self, attrs):
+        check_payout_terms(attrs, attrs.get)
+        return attrs
+
+
 class PartnerAgreementSerializer(TenantModelSerializer):
     owner_name = serializers.CharField(source="owner.name", read_only=True)
     vehicle_registration = serializers.CharField(source="vehicle.registration_no", read_only=True)
@@ -76,21 +118,7 @@ class PartnerAgreementSerializer(TenantModelSerializer):
             raise serializers.ValidationError(
                 {"vehicle": _("Only partner-owned vehicles can have an agreement.")}
             )
-        payout = get("payout_type")
-        if payout == PartnerAgreement.PayoutType.PERCENT:
-            pct = get("owner_percent")
-            if pct is None or not (0 < pct <= 100):
-                raise serializers.ValidationError(
-                    {"owner_percent": _("Enter the owner's share between 0 and 100.")}
-                )
-            attrs["monthly_amount_cents"] = None
-        elif payout == PartnerAgreement.PayoutType.FIXED_MONTHLY:
-            if get("monthly_amount_cents") is None:
-                raise serializers.ValidationError(
-                    {"monthly_amount_cents": _("Enter the monthly amount.")}
-                )
-            attrs["owner_percent"] = None
-
+        check_payout_terms(attrs, get)
         start, end = get("start_date"), get("end_date")
         if start and end and end < start:
             raise serializers.ValidationError({"end_date": _("End date must be after start date.")})
@@ -124,6 +152,7 @@ RATE_FIELDS = ("driver_option", "daily_rate_cents", "daily_rate_with_driver_cent
 
 class VehicleSerializer(TenantModelSerializer):
     photos = VehiclePhotoSerializer(many=True, read_only=True)
+    agreement = NewVehicleAgreementSerializer(write_only=True, required=False)
     compliance_problems = serializers.SerializerMethodField()
     service_due = serializers.SerializerMethodField()
     current_agreement = serializers.SerializerMethodField()
@@ -166,6 +195,17 @@ class VehicleSerializer(TenantModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        if "agreement" in attrs:
+            if self.instance:  # later changes go through the vehicle's Agreement tab
+                attrs.pop("agreement")
+            elif attrs.get("ownership") != Vehicle.Ownership.PARTNER:
+                raise serializers.ValidationError({"agreement": _("Only partner-owned vehicles can have an agreement.")})
+            else:
+                membership = getattr(self.context["request"], "membership", None)
+                if membership is None or membership.role not in ADMIN_ROLES:
+                    raise serializers.ValidationError(
+                        {"agreement": _("Only owners and managers can set a partner's terms.")}
+                    )
         current = {f: getattr(self.instance, f) for f in RATE_FIELDS} if self.instance else {}
         v = Vehicle(**{**current, **{f: attrs[f] for f in RATE_FIELDS if f in attrs}})
         if errors := v.rate_errors():

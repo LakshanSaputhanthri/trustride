@@ -104,8 +104,10 @@ export type Agreement = {
   vehicle: number;
   owner: number;
   owner_name: string;
-  payout_type: "percent" | "fixed_monthly";
+  vehicle_registration: string;
+  payout_type: "percent" | "fixed_per_hire" | "fixed_monthly";
   owner_percent: string | null;
+  hire_amount_cents: number | null;
   monthly_amount_cents: number | null;
   start_date: string;
   end_date: string | null;

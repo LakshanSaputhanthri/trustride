@@ -10,6 +10,7 @@ import { AdminProvider, useAdmin } from "@/lib/admin/context";
 import { useResource } from "@/lib/admin/use-resource";
 import type { Page } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+import { fill } from "@/lib/i18n";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 
 import { Badge, Button, Loading } from "./ui";
@@ -138,6 +139,7 @@ const NAV: NavGroup[] = [
   {
     key: "business",
     items: [
+      { path: "/payouts", key: "payouts", icon: "wallet", adminOnly: true },
       { path: "/reports", key: "reports", icon: "chart", adminOnly: true },
       { path: "/billing", key: "billing", icon: "card", adminOnly: true },
     ],
@@ -160,6 +162,7 @@ const ICONS = {
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6m-6 4h3",
   chart: "M4 20V4m0 16h16M8 16v-4m4 4V8m4 8v-6",
   card: "M3 6h18v12H3V6Zm0 4h18M7 15h3",
+  wallet: "M4 7h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2h11v3M16 13.5h.01",
   menu: "M4 6h16M4 12h16M4 18h16",
   close: "M6 6l12 12M18 6 6 18",
 } as const;
@@ -170,6 +173,51 @@ function Icon({ name, className = "h-5 w-5" }: { name: keyof typeof ICONS; class
       <path d={ICONS[name]} />
     </svg>
   );
+}
+
+const POLL_MS = 60_000;
+
+/** Number of customer bookings made since this browser last opened Bookings.
+ * Opening Bookings resets it; it refreshes every minute and when the tab regains focus. */
+function useNewBookings(onBookings: boolean, off: boolean) {
+  const { request, company } = useAdmin();
+  const [count, setCount] = useState(0);
+  const storeKey = `trustride:bookings-seen:${company?.company_slug}`;
+
+  useEffect(() => {
+    if (off || !company) return;
+    let cancelled = false;
+    const seen = () => {
+      const value = new Date().toISOString();
+      localStorage.setItem(storeKey, value);
+      return value;
+    };
+    async function check() {
+      if (onBookings) {
+        seen();
+        if (!cancelled) setCount(0);
+        return;
+      }
+      const since = localStorage.getItem(storeKey) ?? seen();
+      try {
+        const res = await request<{ count: number }>(`/bookings/new_count/?since=${encodeURIComponent(since)}`);
+        if (!cancelled) setCount(res.count);
+      } catch {
+        // Keep the last count; the next poll tries again.
+      }
+    }
+    void check();
+    const timer = setInterval(() => void check(), POLL_MS);
+    const onFocus = () => void check();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [onBookings, off, company, request, storeKey]);
+
+  return onBookings ? 0 : count;
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -187,6 +235,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   // On small screens the sidebar slides in over the page; any link in it closes it.
   const [menuOpen, setMenuOpen] = useState(false);
+  const newBookings = useNewBookings(rest.startsWith("/bookings"), suspended);
 
   const groups = NAV.map((g) => ({
     ...g,
@@ -233,7 +282,16 @@ function Shell({ children }: { children: React.ReactNode }) {
                       }`}
                     >
                       <Icon name={item.icon} />
-                      {t.admin.nav[item.key]}
+                      <span className="flex-1">{t.admin.nav[item.key]}</span>
+                      {item.key === "bookings" && newBookings > 0 && (
+                        <span
+                          className="min-w-5 rounded-full bg-red-500 px-1.5 text-center text-xs font-semibold leading-5 text-white"
+                          aria-label={fill(t.admin.newBookings, { n: newBookings })}
+                          title={fill(t.admin.newBookings, { n: newBookings })}
+                        >
+                          {newBookings > 99 ? "99+" : newBookings}
+                        </span>
+                      )}
                     </Link>
                   </li>
                 );
