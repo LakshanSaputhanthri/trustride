@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { useAdmin } from "@/lib/admin/context";
@@ -23,7 +24,10 @@ type Tab = "overview" | "documents" | "services" | "odometer" | "agreement" | "p
 export function VehicleDetail({ id }: { id: string }) {
   const { t, href } = useAdmin();
   const { data: v, error, reload } = useResource<Vehicle>(`/fleet/vehicles/${id}/`);
-  const [tab, setTab] = useState<Tab>("overview");
+  // After adding a vehicle whose photo uploads failed, open Photos with a note.
+  const params = useSearchParams();
+  const photosFailed = params.get("photos") === "failed";
+  const [tab, setTab] = useState<Tab>(params.get("tab") === "photos" ? "photos" : "overview");
   const [editing, setEditing] = useState(false);
 
   if (error) {
@@ -85,6 +89,11 @@ export function VehicleDetail({ id }: { id: string }) {
       {tab === "services" && <ServicesTab vehicle={v} onChange={reload} />}
       {tab === "odometer" && <OdometerTab vehicle={v} onChange={reload} />}
       {tab === "agreement" && <AgreementTab vehicle={v} onChange={reload} />}
+      {tab === "photos" && photosFailed && (
+        <div className="mb-4">
+          <Alert>{t.fleet.photos.failed}</Alert>
+        </div>
+      )}
       {tab === "photos" && <PhotosTab vehicle={v} onChange={reload} />}
     </>
   );

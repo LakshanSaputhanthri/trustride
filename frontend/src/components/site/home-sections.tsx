@@ -77,16 +77,67 @@ export function Hero({ site, lang, t }: Props) {
   );
 }
 
-export function VehiclesSection({ vehicles, lang, t }: { vehicles: PublicVehicle[]; lang: string; t: Dictionary }) {
+export function VehiclesSection({
+  vehicles,
+  lang,
+  t,
+  search = { start: "", end: "", driver: "" },
+  dated = false,
+}: {
+  vehicles: PublicVehicle[];
+  lang: string;
+  t: Dictionary;
+  search?: { start: string; end: string; driver: string };
+  dated?: boolean;
+}) {
+  const s = t.site;
+  // Carry the chosen dates to the vehicle page so its booking form starts filled in.
+  const carry = new URLSearchParams();
+  if (dated) {
+    carry.set("start", search.start);
+    carry.set("end", search.end);
+  }
+  if (search.driver === "1") carry.set("driver", "1");
+  const query = carry.toString();
+  const filtered = dated || search.driver;
   return (
     <section id="vehicles" className="mx-auto w-full max-w-6xl scroll-mt-6 px-6 py-14">
-      <h2 className="mb-6 text-2xl font-semibold">{t.site.ourVehicles}</h2>
+      <h2 className="mb-4 text-2xl font-semibold">{s.ourVehicles}</h2>
+      <form method="get" action={`/${lang}#vehicles`} className="mb-6 grid gap-3 rounded-xl border border-zinc-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">{t.booking.pickup}</span>
+          <input type="datetime-local" name="start" defaultValue={search.start} required className="rounded-lg border border-zinc-300 px-3 py-2" />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">{t.booking.return}</span>
+          <input type="datetime-local" name="end" defaultValue={search.end} required className="rounded-lg border border-zinc-300 px-3 py-2" />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">{s.driverFilter}</span>
+          <select name="driver" defaultValue={search.driver} className="rounded-lg border border-zinc-300 px-3 py-2">
+            <option value="">{s.anyDriver}</option>
+            <option value="0">{s.withoutDriver}</option>
+            <option value="1">{s.withDriver}</option>
+          </select>
+        </label>
+        <button type="submit" className="brand-bg rounded-lg px-4 py-2 text-sm font-medium hover:opacity-90">
+          {s.checkAvailability}
+        </button>
+      </form>
+      {filtered && (
+        <p className="mb-4 flex flex-wrap items-center gap-3 text-sm text-zinc-600">
+          {dated ? fill(s.availableFor, { n: vehicles.length }) : fill(s.matching, { n: vehicles.length })}
+          <a href={`/${lang}#vehicles`} className="underline">
+            {s.clearSearch}
+          </a>
+        </p>
+      )}
       {vehicles.length === 0 ? (
-        <p className="text-zinc-500">{t.site.noVehicles}</p>
+        <p className="text-zinc-500">{dated ? s.noneAvailable : s.noVehicles}</p>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {vehicles.map((v) => (
-            <VehicleCard key={v.id} v={v} lang={lang} t={t} />
+            <VehicleCard key={v.id} v={v} lang={lang} t={t} query={query} />
           ))}
         </div>
       )}

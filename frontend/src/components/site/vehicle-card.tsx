@@ -5,11 +5,11 @@ import { formatLKR } from "@/lib/format";
 import { fill, type Dictionary } from "@/lib/i18n";
 import { vehiclePrices } from "@/lib/vehicle-prices";
 
-export function VehicleCard({ v, lang, t }: { v: PublicVehicle; lang: string; t: Dictionary }) {
+export function VehicleCard({ v, lang, t, query = "" }: { v: PublicVehicle; lang: string; t: Dictionary; query?: string }) {
   const c = t.fleet.choices;
   return (
     <Link
-      href={`/${lang}/vehicles/${v.id}`}
+      href={`/${lang}/vehicles/${v.id}${query ? `?${query}` : ""}`}
       className="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white transition hover:shadow-md"
     >
       <div className="aspect-[4/3] bg-zinc-100">

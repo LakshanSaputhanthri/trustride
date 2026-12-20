@@ -8,11 +8,15 @@ import { ApiError, type Page } from "@/lib/api";
 import { useResource } from "@/lib/admin/use-resource";
 import { centsToRupees, rupeesToCents } from "@/lib/format";
 
-import { Alert, apiErrors, Button, Card, Checkbox, Field, Input, Select, Textarea } from "../ui";
+import { Alert, apiErrors, Button, Card, Checkbox, Field, Input, Modal, Select, Textarea } from "../ui";
 import { PORTION_FIELD, PortionFields, type PayoutType } from "./partner-portion";
+import { PartnerForm } from "./partners";
+import { PhotoPicker } from "./photo-picker";
 import type { PartnerOwner, Vehicle } from "./types";
 
 type FormState = Record<string, string | boolean>;
+
+const ADD_NEW = "__new__";
 
 function initial(v?: Vehicle): FormState {
   return {
@@ -63,7 +67,14 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
   const askPartner = !vehicle && form.ownership === "partner" && isAdmin;
   const owners = useResource<Page<PartnerOwner>>(askPartner ? "/fleet/partners/?is_active=true&page_size=200" : null);
   const [partner, setPartner] = useState("");
-  const [newPartner, setNewPartner] = useState<{ name: string; phone: string } | null>(null);
+  const [addingPartner, setAddingPartner] = useState(false);
+  const [photos, setPhotos] = useState<File[]>([]);
+  // A partner just added in the popup is shown at once, before the list reloads.
+  const [added, setAdded] = useState<PartnerOwner | null>(null);
+  const ownerList = [
+    ...(owners.data?.results ?? []),
+    ...(added && !owners.data?.results.some((o) => o.id === added.id) ? [added] : []),
+  ];
   const [payout, setPayout] = useState<PayoutType>("percent");
   const [portion, setPortion] = useState("");
   const [since, setSince] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Colombo" }));
@@ -101,21 +112,7 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
     if (!vehicle) body.current_odometer_km = int(form.current_odometer_km) ?? 0;
     try {
       if (askPartner) {
-        let ownerId = partner;
-        if (newPartner) {
-          try {
-            const created = await request<PartnerOwner>("/fleet/partners/", { body: newPartner });
-            ownerId = String(created.id);
-            setPartner(ownerId);
-            setNewPartner(null);
-            owners.reload();
-          } catch (err) {
-            const r = apiErrors(err, t.auth.genericError);
-            setErrors({ partner_name: r.fields.name, partner_phone: r.fields.phone });
-            setGeneral(r.general);
-            return;
-          }
-        }
+        const ownerId = partner;
         if (ownerId) {
           body.agreement = {
             owner: Number(ownerId),
@@ -128,8 +125,20 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
       const saved = vehicle
         ? await request<Vehicle>(`/fleet/vehicles/${vehicle.id}/`, { method: "PATCH", body })
         : await request<Vehicle>("/fleet/vehicles/", { body });
+      // New vehicle: upload the chosen photos one by one, in order (first = cover).
+      let photoFailed = false;
+      for (const [i, file] of (vehicle ? [] : photos).entries()) {
+        const fd = new FormData();
+        fd.set("image", file);
+        fd.set("sort_order", String(i));
+        try {
+          await request(`/fleet/vehicles/${saved.id}/photos/`, { body: fd });
+        } catch {
+          photoFailed = true;
+        }
+      }
       if (onSaved) onSaved(saved);
-      else router.push(href(`/fleet/vehicles/${saved.id}`));
+      else router.push(href(`/fleet/vehicles/${saved.id}${photoFailed ? "?tab=photos&photos=failed" : ""}`));
     } catch (err) {
       const { fields, general } = apiErrors(err, t.auth.genericError);
       // Map API money fields back to the rupee inputs
@@ -214,39 +223,39 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
             <>
               <p className="mb-3 text-sm text-zinc-500">{t.fleet.agreement.partnerHint}</p>
               <div className={grid}>
-                {newPartner ? (
-                  <>
-                    <Field label={t.fleet.partner.name} error={errors.partner_name}>
-                      <Input value={newPartner.name} onChange={(e) => setNewPartner({ ...newPartner, name: e.target.value })} required />
-                    </Field>
-                    <Field label={t.fleet.partner.phone} error={errors.partner_phone}>
-                      <Input value={newPartner.phone} onChange={(e) => setNewPartner({ ...newPartner, phone: e.target.value })} required />
-                    </Field>
-                    <div className="flex items-end">
-                      <Button tone="ghost" onClick={() => setNewPartner(null)}>
-                        {t.fleet.agreement.pickExisting}
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <Field label={t.fleet.fields.owner} error={errors.partner}>
-                      <Select
-                        value={partner}
-                        onChange={(e) => setPartner(e.target.value)}
-                        options={(owners.data?.results ?? []).map((o) => [String(o.id), `${o.name} · ${o.phone}`] as [string, string])}
-                        placeholder={t.fleet.agreement.later}
-                      />
-                    </Field>
-                    <div className="flex items-end">
-                      <Button tone="ghost" onClick={() => setNewPartner({ name: "", phone: "" })}>
-                        + {t.fleet.partner.add}
-                      </Button>
-                    </div>
-                  </>
-                )}
+                <Field label={t.fleet.fields.owner} error={errors.partner}>
+                  <Select
+                    value={partner}
+                    onChange={(e) => (e.target.value === ADD_NEW ? setAddingPartner(true) : setPartner(e.target.value))}
+                    options={[
+                      ...ownerList.map((o) => [String(o.id), `${o.name} · ${o.phone}`] as [string, string]),
+                      [ADD_NEW, `+ ${t.fleet.partner.add}…`],
+                    ]}
+                    placeholder={owners.data && ownerList.length === 0 ? t.fleet.agreement.noPartners : t.fleet.agreement.later}
+                  />
+                </Field>
+                <div className="flex items-end">
+                  <Button tone="secondary" onClick={() => setAddingPartner(true)}>
+                    + {t.fleet.partner.add}
+                  </Button>
+                </div>
               </div>
-              {(partner || newPartner) && (
+              {addingPartner && (
+                <Modal title={t.fleet.partner.add} onClose={() => setAddingPartner(false)}>
+                  <PartnerForm
+                    bare
+                    onDone={(saved, created) => {
+                      setAddingPartner(false);
+                      if (saved && created) {
+                        setAdded(created);
+                        setPartner(String(created.id));
+                        owners.reload();
+                      }
+                    }}
+                  />
+                </Modal>
+              )}
+              {partner && (
                 <div className={`${grid} mt-4`}>
                   <PortionFields payout={payout} amount={portion} onPayout={setPayout} onAmount={setPortion} error={errors.portion} />
                   <Field label={t.fleet.agreement.start_date} error={errors.since}>
@@ -309,6 +318,12 @@ export function VehicleForm({ vehicle, onSaved }: { vehicle?: Vehicle; onSaved?:
           </Field>
         </div>
       </Card>
+
+      {!vehicle && (
+        <Card title={t.fleet.tabs.photos}>
+          <PhotoPicker files={photos} onChange={setPhotos} />
+        </Card>
+      )}
 
       <div className="flex justify-end gap-2">
         <Button tone="secondary" onClick={() => router.back()}>

@@ -527,3 +527,64 @@ class TestPartnerVehicleOnCreate:
         terms = {"owner": p.pk, "payout_type": "percent", "owner_percent": "70", "start_date": "2026-01-01"}
         res = staff.post(V, {**self.BODY, "agreement": terms}, format="json")
         assert res.status_code == 400 and "agreement" in res.data
+
+
+def png(name="car.png"):
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 6), "blue").save(buf, "PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+
+def test_at_most_five_photos_per_vehicle(owner, company):
+    v = make_vehicle(company)
+    for i in range(5):
+        res = owner.post(f"{V}{v.pk}/photos/", {"image": png(f"{i}.png")}, format="multipart")
+        assert res.status_code == 201, res.data
+    res = owner.post(f"{V}{v.pk}/photos/", {"image": png()}, format="multipart")
+    assert res.status_code == 400 and "image" in res.data
+    assert v.photos.count() == 5
+
+
+class TestPublicAvailability:
+    URL = "/api/public/vehicles/"
+
+    def regs(self, api, **params):
+        res = api.get(self.URL, params, HTTP_X_TENANT="abc")
+        assert res.status_code == 200, res.data
+        return sorted(r["model"] for r in res.data["results"])
+
+    def test_filters_by_dates_papers_and_driver(self, api, company):
+        from apps.bookings.models import Booking
+        from apps.bookings.test_bookings import customer_client
+
+        free = make_vehicle(company, "F-1", model="Free")
+        busy = make_vehicle(company, "B-1", model="Busy", driver_option="required", daily_rate_with_driver_cents=1)
+        lapsed = make_vehicle(company, "L-1", model="Lapsed", driver_option="self_drive")
+        for v in (free, busy, lapsed):
+            add_doc(v, "insurance", days=200)
+            add_doc(v, "revenue_licence", days=200)
+        lapsed.documents.filter(doc_type="insurance").update(expires_on=timezone.localdate() + timedelta(days=5))
+        cust = customer_client(company, "+94771112222")
+        start = timezone.now() + timedelta(days=3)
+        Booking.objects.create(
+            company=company, customer=cust.user.customer_profiles.get(company=company), vehicle=busy, start_at=start, end_at=start + timedelta(days=2),
+            status="confirmed", blocks_vehicle=True, days=2, daily_rate_cents=1, rental_cents=2, total_cents=2, advance_due_cents=0,
+        )
+        assert self.regs(api) == ["Busy", "Free", "Lapsed"]
+        window = {"start": (start + timedelta(hours=1)).isoformat(), "end": (start + timedelta(days=10)).isoformat()}
+        assert self.regs(api, **window) == ["Free"]  # Busy is booked, Lapsed's insurance runs out
+        later = {"start": (start + timedelta(days=3)).isoformat(), "end": (start + timedelta(days=4)).isoformat()}
+        assert self.regs(api, **later) == ["Busy", "Free"]  # after Busy's booking; Lapsed still lapses
+        soon = {"start": (timezone.now() + timedelta(days=1)).isoformat(), "end": (timezone.now() + timedelta(days=2)).isoformat()}
+        assert self.regs(api, **soon) == ["Busy", "Free", "Lapsed"]
+        assert self.regs(api, driver="1") == ["Busy", "Free"]
+        assert self.regs(api, driver="0") == ["Free", "Lapsed"]
+
+    def test_bad_dates(self, api, company):
+        assert api.get(self.URL, {"start": "x", "end": "y"}, HTTP_X_TENANT="abc").status_code == 400
+        now = timezone.now().isoformat()
+        assert api.get(self.URL, {"start": now, "end": now}, HTTP_X_TENANT="abc").status_code == 400

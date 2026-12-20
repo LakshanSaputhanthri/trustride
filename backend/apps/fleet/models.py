@@ -223,6 +223,9 @@ class Vehicle(TenantScopedModel):
         }
 
 
+MAX_VEHICLE_PHOTOS = 5
+
+
 class VehiclePhoto(TenantScopedModel):
     vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name="photos")
     image = models.ImageField(upload_to=public_upload("vehicles"))

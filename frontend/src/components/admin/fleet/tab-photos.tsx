@@ -5,7 +5,9 @@ import { useState } from "react";
 import { useAdmin } from "@/lib/admin/context";
 
 import { Alert, apiErrors, Button, Card, Empty } from "../ui";
+import { MAX_PHOTOS } from "./photo-picker";
 import type { Vehicle } from "./types";
+import { fill } from "@/lib/i18n";
 
 export function PhotosTab({ vehicle, onChange }: { vehicle: Vehicle; onChange: () => void }) {
   const { t, request } = useAdmin();
@@ -41,13 +43,17 @@ export function PhotosTab({ vehicle, onChange }: { vehicle: Vehicle; onChange: (
   return (
     <Card
       actions={
+        vehicle.photos.length < MAX_PHOTOS && (
         <label className={`inline-flex cursor-pointer items-center rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white ${busy ? "opacity-50" : ""}`}>
           {t.fleet.photos.add}
           <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={upload} disabled={busy} />
         </label>
+        )
       }
     >
-      <p className="mb-4 text-xs text-zinc-500">{t.fleet.photos.hint}</p>
+      <p className="mb-4 text-xs text-zinc-500">
+        {t.fleet.photos.hint} · {fill(t.fleet.photos.limit, { n: vehicle.photos.length, max: MAX_PHOTOS })} · {t.fleet.photos.firstIsCover}
+      </p>
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {vehicle.photos.length === 0 ? (
         <Empty>{t.ui.noResults}</Empty>

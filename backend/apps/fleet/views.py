@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from django.utils.translation import gettext as _
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -15,6 +17,7 @@ from apps.accounts.permissions import ADMIN_ROLES, OFFICE_ROLES, has_company_rol
 from apps.core.views import TenantScopedViewSet, as_drf_error, serve_private_file
 
 from .models import (
+    MAX_VEHICLE_PHOTOS,
     OdometerReading,
     PartnerAgreement,
     PartnerOwner,
@@ -61,7 +64,14 @@ class VehicleViewSet(TenantScopedViewSet):
         vehicle = self.get_object()
         ser = VehiclePhotoSerializer(data=request.data, context={"request": request})
         ser.is_valid(raise_exception=True)
-        ser.save(company=vehicle.company, vehicle=vehicle)
+        with transaction.atomic():
+            # Lock the vehicle so two uploads at once can't both pass the limit.
+            Vehicle.objects.select_for_update().get(pk=vehicle.pk)
+            if vehicle.photos.count() >= MAX_VEHICLE_PHOTOS:
+                raise ValidationError(
+                    {"image": _("A vehicle can have up to %(n)s photos. Delete one first.") % {"n": MAX_VEHICLE_PHOTOS}}
+                )
+            ser.save(company=vehicle.company, vehicle=vehicle)
         return Response(ser.data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["delete"], url_path=r"photos/(?P<photo_id>\d+)")
@@ -255,3 +265,33 @@ class PublicVehicleViewSet(viewsets.ReadOnlyModelViewSet):
             .filter(status=Vehicle.Status.ACTIVE, show_on_website=True)
             .prefetch_related("photos")
         )
+
+    def list(self, request, *args, **kwargs):
+        """With `start` and `end` (ISO date-times), only vehicles free to book for the
+        whole period: no booking holding it, and its papers valid until the return.
+        `driver=1` / `driver=0` keeps only vehicles offered with / without a driver."""
+        qs = self.filter_queryset(self.get_queryset())
+        driver = request.query_params.get("driver")
+        if driver == "1":
+            qs = qs.exclude(driver_option=Vehicle.DriverOption.SELF_DRIVE)
+        elif driver == "0":
+            qs = qs.exclude(driver_option=Vehicle.DriverOption.REQUIRED)
+        start, end = request.query_params.get("start"), request.query_params.get("end")
+        if start or end:
+            start, end = parse_datetime(start or ""), parse_datetime(end or "")
+            if start is None or end is None:
+                raise ValidationError({"start": _("Give pickup and return as date and time.")})
+            if end <= start:
+                raise ValidationError({"end": _("Return must be after pickup.")})
+            if end - start > timedelta(days=366):
+                raise ValidationError({"end": _("Choose a shorter period.")})
+            from apps.bookings.models import Booking
+            from apps.bookings.services import release_expired_holds
+
+            release_expired_holds()
+            taken = Booking.objects.filter(blocks_vehicle=True, start_at__lt=end, end_at__gt=start).values("vehicle_id")
+            until = timezone.localdate(end)
+            qs = [v for v in qs.exclude(pk__in=taken) if not v.compliance_problems(until=until)]
+        page = self.paginate_queryset(qs)
+        ser = self.get_serializer(page if page is not None else qs, many=True)
+        return self.get_paginated_response(ser.data) if page is not None else Response(ser.data)

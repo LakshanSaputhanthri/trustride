@@ -9,12 +9,11 @@ import { fill, type Dictionary } from "@/lib/i18n";
 type Props = {
   t: Dictionary["auth"];
   locale: string;
-  /** "site" = customer on a company website; "staff" = admin / driver portal */
-  portal: "site" | "staff";
   onSuccess: (user: Me) => void;
 };
 
-export function OtpLoginForm({ t, locale, portal, onSuccess }: Props) {
+/** Customer login on a company website (staff and drivers use email and password). */
+export function OtpLoginForm({ t, locale, onSuccess }: Props) {
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -59,7 +58,7 @@ export function OtpLoginForm({ t, locale, portal, onSuccess }: Props) {
     setError(null);
     try {
       // The /bff bridge keeps the tokens in httpOnly cookies and returns only the user.
-      const res = await bff<{ user: Me }>("/auth/otp/verify/", { body: { phone, code, portal }, locale });
+      const res = await bff<{ user: Me }>("/auth/otp/verify/", { body: { phone, code, portal: "site" }, locale });
       onSuccess(res.user);
     } catch (err) {
       setError(errorText(err));

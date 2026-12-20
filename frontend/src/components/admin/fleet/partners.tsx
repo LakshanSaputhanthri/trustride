@@ -84,7 +84,16 @@ export function PartnersPage() {
   );
 }
 
-export function PartnerForm({ owner, onDone }: { owner?: PartnerOwner; onDone: (saved: boolean) => void }) {
+export function PartnerForm({
+  owner,
+  onDone,
+  bare = false,
+}: {
+  owner?: PartnerOwner;
+  onDone: (saved: boolean, result?: PartnerOwner) => void;
+  /** Without the surrounding card, and always active: for adding one inside a Modal. */
+  bare?: boolean;
+}) {
   const { t, request } = useAdmin();
   const p = t.fleet.partner;
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -93,16 +102,18 @@ export function PartnerForm({ owner, onDone }: { owner?: PartnerOwner; onDone: (
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    e.stopPropagation(); // inside a Modal, React would otherwise pass the submit on to the page's form
     const fd = new FormData(e.currentTarget);
     const body: Record<string, unknown> = Object.fromEntries(fd.entries());
-    body.is_active = fd.get("is_active") === "on";
+    body.is_active = bare || fd.get("is_active") === "on";
     setBusy(true);
     setErrors({});
     setGeneral(null);
     try {
-      if (owner) await request(`/fleet/partners/${owner.id}/`, { method: "PATCH", body });
-      else await request("/fleet/partners/", { body });
-      onDone(true);
+      const result = owner
+        ? await request<PartnerOwner>(`/fleet/partners/${owner.id}/`, { method: "PATCH", body })
+        : await request<PartnerOwner>("/fleet/partners/", { body });
+      onDone(true, result);
     } catch (err) {
       const r = apiErrors(err, t.auth.genericError);
       setErrors(r.fields);
@@ -112,9 +123,8 @@ export function PartnerForm({ owner, onDone }: { owner?: PartnerOwner; onDone: (
     }
   }
 
-  return (
-    <Card title={owner ? `${t.ui.edit}: ${owner.name}` : p.add} className="mb-6">
-      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  const form = (
+      <form onSubmit={submit} className={`grid gap-4 sm:grid-cols-2 ${bare ? "" : "lg:grid-cols-4"}`}>
         {general && <div className="sm:col-span-full"><Alert>{general}</Alert></div>}
         {FIELDS.map((key) => (
           <Field key={key} label={p[key]} error={errors[key]}>
@@ -127,7 +137,7 @@ export function PartnerForm({ owner, onDone }: { owner?: PartnerOwner; onDone: (
         <Field label={t.fleet.doc.notes} className="sm:col-span-2">
           <Textarea name="notes" rows={2} defaultValue={owner?.notes ?? ""} />
         </Field>
-        <Checkbox name="is_active" label={p.active} defaultChecked={owner?.is_active ?? true} />
+        {!bare && <Checkbox name="is_active" label={p.active} defaultChecked={owner?.is_active ?? true} />}
         <div className="flex justify-end gap-2 sm:col-span-full">
           <Button tone="secondary" onClick={() => onDone(false)}>
             {t.ui.cancel}
@@ -137,6 +147,11 @@ export function PartnerForm({ owner, onDone }: { owner?: PartnerOwner; onDone: (
           </Button>
         </div>
       </form>
+  );
+  if (bare) return form;
+  return (
+    <Card title={owner ? `${t.ui.edit}: ${owner.name}` : p.add} className="mb-6">
+      {form}
     </Card>
   );
 }

@@ -36,7 +36,6 @@ async function Login({
       title={fill(t.site.loginTitle, { company: site.company.name })}
       t={t.auth}
       locale={lang}
-      portal="site"
       next={next}
     />
   );

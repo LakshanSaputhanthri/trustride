@@ -33,11 +33,3 @@ export function useStored(key: string): string | null {
   );
 }
 
-/** True once running in the browser (after hydration). */
-export function useIsClient(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false,
-  );
-}

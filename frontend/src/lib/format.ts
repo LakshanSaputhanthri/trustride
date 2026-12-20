@@ -48,12 +48,7 @@ export function localInputToIso(value: string): string {
   return value ? `${value.length === 16 ? `${value}:00` : value}+05:30` : "";
 }
 
-/** ISO → value for <input type="datetime-local">, in Sri Lanka time. */
-export function isoToLocalInput(iso: string): string {
-  const d = new Date(new Date(iso).getTime() + 5.5 * 3600 * 1000);
-  return d.toISOString().slice(0, 16);
-}
-
+/** "December 2026" (Sinhala in si). */
 export function formatMonth(year: number, month: number, locale = "en"): string {
   return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(locale === "si" ? "si-LK" : "en-GB", {
     month: "long",

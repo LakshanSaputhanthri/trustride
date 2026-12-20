@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { ApiError } from "@/lib/api";
 
@@ -186,4 +187,44 @@ export function apiErrors(err: unknown, fallback: string): { fields: Record<stri
   }
   if (!general && Object.keys(fields).length === 0) general = err.message || fallback;
   return { fields, general };
+}
+
+/** A dialog over the page. Rendered at the end of <body> so a form inside it is
+ * never nested in the page's own form. Escape or the backdrop closes it. */
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  // Keep the latest onClose without re-running the effect (which moves focus) on every render.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
+    document.addEventListener("keydown", onKey);
+    const previous = document.activeElement as HTMLElement | null;
+    panel.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      previous?.focus();
+    };
+  }, []);
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
+      <button type="button" aria-label={title} tabIndex={-1} className="fixed inset-0 bg-black/40" onClick={onClose} />
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="relative w-full max-w-2xl rounded-xl bg-white p-5 shadow-xl"
+      >
+        <h2 className="mb-4 text-lg font-semibold">{title}</h2>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
 }

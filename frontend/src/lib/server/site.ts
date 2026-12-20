@@ -12,8 +12,13 @@ export const getSite = cache(async (tenant: string): Promise<PublicSite | null> 
   }
 });
 
-export async function getVehicles(tenant: string): Promise<PublicVehicle[]> {
-  const page = await api<Page<PublicVehicle>>("/public/vehicles/?page_size=200", { tenant });
+export type VehicleSearch = { start?: string; end?: string; driver?: string };
+
+/** Website vehicles; with start and end (ISO), only those free for the whole period. */
+export async function getVehicles(tenant: string, search: VehicleSearch = {}): Promise<PublicVehicle[]> {
+  const q = new URLSearchParams({ page_size: "200" });
+  for (const [k, v] of Object.entries(search)) if (v) q.set(k, v);
+  const page = await api<Page<PublicVehicle>>(`/public/vehicles/?${q}`, { tenant });
   return page.results;
 }
 

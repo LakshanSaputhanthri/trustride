@@ -12,7 +12,6 @@ export function PortalLogin(props: {
   title: string;
   t: Dictionary["auth"];
   locale: string;
-  portal: "site" | "staff";
   next?: string;
 }) {
   const router = useRouter();
@@ -29,7 +28,7 @@ export function PortalLogin(props: {
       {user ? (
         <p>{fill(props.t.loggedInAs, { phone: user.phone })}</p>
       ) : (
-        <OtpLoginForm t={props.t} locale={props.locale} portal={props.portal} onSuccess={onSuccess} />
+        <OtpLoginForm t={props.t} locale={props.locale} onSuccess={onSuccess} />
       )}
     </div>
   );
