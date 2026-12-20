@@ -56,7 +56,15 @@ export function BookingDetail({ id }: { id: string }) {
         title={`${bk.reference} · ${bk.vehicle_registration}`}
         actions={<Badge tone={STATUS_TONE[s]}>{statusLabel}</Badge>}
       />
-      {bk.needs_attention && <Alert>{bk.attention_note || b.needsAttention}</Alert>}
+      {bk.cancel_requested_at && !["cancelled", "expired"].includes(s) ? (
+        <Alert>
+          {fill(b.cancelRequestedOn, { time: formatDateTime(bk.cancel_requested_at, lang) })}
+          {bk.cancel_request_reason && <span className="mt-1 block">“{bk.cancel_request_reason}”</span>}
+          {bk.refund_due_cents > 0 && <span className="mt-1 block font-medium">{fill(t.booking.refundExpected, { amount: formatLKR(bk.refund_due_cents) })}</span>}
+        </Alert>
+      ) : (
+        bk.needs_attention && <Alert>{bk.attention_note || b.needsAttention}</Alert>
+      )}
       {actionError && (
         <div className="mt-3">
           <Alert>{actionError}</Alert>
@@ -238,8 +246,9 @@ export function BookingDetail({ id }: { id: string }) {
             <p className="text-sm text-amber-700">{fill(t.booking.holdUntil, { time: formatDateTime(bk.hold_until, lang) })}</p>
           )}
 
-          {s === "confirmed" && (
-            <OdometerCard title={b.start} busy={busy} onSubmit={(km) => act("start/", { odometer_km: km })} />
+          {s === "confirmed" && <StartCard busy={busy} act={act} />}
+          {["confirmed", "ongoing", "completed"].includes(s) && (
+            <AgreementCard bk={bk} busy={busy} act={act} canRemove={s !== "completed" || isAdmin} />
           )}
           {s === "ongoing" && <CompleteCard busy={busy} act={act} />}
 
@@ -338,17 +347,97 @@ function AssignDriverCard({ bk, busy, act }: { bk: AdminBooking; busy: boolean; 
   );
 }
 
-function OdometerCard({ title, busy, onSubmit }: { title: string; busy: boolean; onSubmit: (km: string) => Promise<boolean> }) {
+const AGREEMENT_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+
+/** Start the trip: odometer reading, plus photos of the signed agreement if they're ready. */
+function StartCard({ busy, act }: { busy: boolean; act: Act }) {
   const { t } = useAdmin();
+  const b = t.bookings;
   const [km, setKm] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  function start() {
+    const fd = new FormData();
+    fd.append("odometer_km", km);
+    files.forEach((f) => fd.append("agreement", f));
+    void act("start/", fd);
+  }
   return (
-    <Card title={title}>
-      <Field label={t.bookings.odometer}>
+    <Card title={b.start}>
+      <Field label={b.odometer}>
         <Input type="number" min={0} value={km} onChange={(e) => setKm(e.target.value)} />
       </Field>
-      <Button className="mt-3" disabled={busy || !km} onClick={() => void onSubmit(km)}>
-        {title}
+      <div className="mt-3">
+        <Field label={b.agreementAtPickup} hint={b.agreementHint}>
+          <input
+            type="file"
+            multiple
+            accept={AGREEMENT_ACCEPT}
+            className="block w-full text-sm"
+            onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+          />
+        </Field>
+      </div>
+      <Button className="mt-3" disabled={busy || !km} onClick={start}>
+        {b.start}
       </Button>
+    </Card>
+  );
+}
+
+function AgreementCard({ bk, busy, act, canRemove }: { bk: AdminBooking; busy: boolean; act: Act; canRemove: boolean }) {
+  const { t, lang, openFile } = useAdmin();
+  const b = t.bookings;
+  const [key, setKey] = useState(0); // resets the file input after an upload
+  async function upload(list: FileList | null) {
+    if (!list?.length) return;
+    const fd = new FormData();
+    Array.from(list).forEach((f) => fd.append("agreement", f));
+    await act("agreement/", fd);
+    setKey((k) => k + 1);
+  }
+  return (
+    <Card title={b.agreement}>
+      {bk.agreement_files.length === 0 ? (
+        <p className="mb-3 text-sm text-zinc-500">{b.agreementNone}</p>
+      ) : (
+        <ul className="mb-3 divide-y divide-zinc-100 text-sm">
+          {bk.agreement_files.map((f) => (
+            <li key={f.id} className="flex items-center justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <button type="button" className="truncate underline" onClick={() => openFile(f.url)}>
+                  {f.name}
+                </button>
+                <p className="text-xs text-zinc-500">
+                  {fill(b.agreementBy, { name: f.uploaded_by_name ?? "-", time: formatDateTime(f.created_at, lang) })}
+                </p>
+              </div>
+              {canRemove && (
+                <button
+                  type="button"
+                  className="shrink-0 text-xs text-red-700 underline disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => window.confirm(b.agreementRemoveConfirm) && void act(`agreement/${f.id}/remove/`)}
+                >
+                  {b.agreementRemove}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <label className="inline-flex cursor-pointer items-center rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50">
+        {b.agreementAdd}
+        <input
+          key={key}
+          type="file"
+          multiple
+          accept={AGREEMENT_ACCEPT}
+          className="sr-only"
+          disabled={busy}
+          onChange={(e) => void upload(e.target.files)}
+        />
+      </label>
+      <p className="mt-2 text-xs text-zinc-500">{b.agreementHint}</p>
     </Card>
   );
 }

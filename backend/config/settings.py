@@ -205,9 +205,9 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.bookings.tasks.release_expired_holds",
         "schedule": 300,  # every 5 minutes
     },
-    "booking-drafts-daily": {
+    "booking-drafts": {
         "task": "apps.bookings.tasks.expire_old_drafts",
-        "schedule": crontab(hour=2, minute=0),
+        "schedule": 60,  # every minute: unpaid website drafts expire after a few minutes
     },
     "fleet-alerts-daily": {
         "task": "apps.fleet.tasks.send_fleet_alerts",

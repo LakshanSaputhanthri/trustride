@@ -16,7 +16,7 @@ from apps.fleet.services import record_odometer
 from apps.payments.models import Payment
 
 from . import notify
-from .models import Booking, BookingSettings
+from .models import MAX_AGREEMENT_FILES, Booking, BookingAgreementFile, BookingSettings
 
 S = Booking.Status
 
@@ -193,6 +193,27 @@ def _expect(booking: Booking, *statuses):
 # --- Drafts and checkout ----------------------------------------------------------
 
 
+def draft_expires_at(booking: Booking, bs: BookingSettings) -> datetime | None:
+    """When an unpaid website draft expires: draft_expiry_minutes after it was last
+    changed. A draft whose bank slip was rejected gets the bank-slip time instead, so
+    the customer has a fair chance to pay again. Office drafts don't time out."""
+    if booking.status != S.DRAFT or booking.source != Booking.Source.WEBSITE:
+        return None
+    if any(p.status == Payment.Status.SUCCEEDED for p in booking.payments.all()):
+        return None  # money is in: never expire it automatically
+    rejected = any(p.status == Payment.Status.REJECTED for p in booking.payments.all())
+    wait = timedelta(hours=bs.bank_slip_hold_hours) if rejected else timedelta(minutes=bs.draft_expiry_minutes)
+    return booking.updated_at + wait
+
+
+def _expect_fresh(booking: Booking, bs: BookingSettings):
+    expires = draft_expires_at(booking, bs)
+    if expires is not None and expires <= timezone.now():
+        raise ValidationError(
+            {"status": _("This booking expired because it wasn't paid in time. Please book again.")}
+        )
+
+
 @transaction.atomic
 def create_draft(
     *,
@@ -230,6 +251,7 @@ def create_draft(
 def update_draft(booking: Booking, **changes) -> Booking:
     booking = _locked(booking)
     _expect(booking, S.DRAFT)
+    _expect_fresh(booking, BookingSettings.for_company(booking.company))
     for key in ("vehicle", "start_at", "end_at", "with_driver", "pickup_location", "dropoff_location", "customer_note"):
         if key in changes:
             setattr(booking, key, changes[key])
@@ -256,6 +278,7 @@ def checkout(booking: Booking) -> Booking:
         booking.save(update_fields=["hold_until", "updated_at"])
         return booking
     _expect(booking, S.DRAFT)
+    _expect_fresh(booking, bs)
     check_request(
         booking.vehicle, booking.start_at, booking.end_at, booking.with_driver,
         website=booking.source == Booking.Source.WEBSITE, bs=bs,
@@ -288,6 +311,10 @@ def _on_payment_received(booking: Booking):
     if booking.status in (S.CANCELLED, S.EXPIRED):
         booking.refund_due_cents = booking.paid_cents()
         _flag(booking, _("A payment arrived for a cancelled or expired booking. Refund it."))
+        return
+    if booking.cancel_requested_at:
+        # The customer already asked to cancel and the vehicle was freed: don't take it back.
+        _flag(booking, _("A payment arrived after the customer asked to cancel. Cancel the booking and refund it."))
         return
     if booking.status not in (S.DRAFT, S.PENDING_PAYMENT, S.PAYMENT_REVIEW):
         booking.save()
@@ -497,6 +524,7 @@ def approve(booking: Booking, *, driver=None, user=None) -> Booking:
     """Confirm a booking waiting for staff (driver bookings, or ones flagged for attention)."""
     booking = _locked(booking)
     _expect(booking, S.PENDING_APPROVAL)
+    _expect_no_cancel_request(booking)
     if booking.with_driver:
         if driver is None:
             raise ValidationError({"driver": _("Assign a driver to confirm this booking.")})
@@ -524,11 +552,36 @@ def assign_driver(booking: Booking, *, driver) -> Booking:
 
 # --- Trip -----------------------------------------------------------------------
 
+AGREEMENT_STATUSES = (S.CONFIRMED, S.ONGOING, S.COMPLETED)
+
+
+@transaction.atomic
+def add_agreement_files(booking: Booking, files, *, user) -> list[BookingAgreementFile]:
+    """Attach photos/scans of the signed rental agreement (taken at pickup)."""
+    booking = _locked(booking)
+    _expect(booking, *AGREEMENT_STATUSES)
+    if booking.agreement_files.count() + len(files) > MAX_AGREEMENT_FILES:
+        raise ValidationError(
+            {"agreement": _("A booking can have up to %(n)s agreement files.") % {"n": MAX_AGREEMENT_FILES}}
+        )
+    return [
+        BookingAgreementFile.objects.create(
+            company=booking.company, booking=booking, file=f, original_name=f.name[:200], uploaded_by=user
+        )
+        for f in files
+    ]
+
+
+def remove_agreement_file(item: BookingAgreementFile):
+    item.file.delete(save=False)
+    item.delete()
+
 
 @transaction.atomic
 def start_trip(booking: Booking, *, odometer_km: int, user) -> Booking:
     booking = _locked(booking)
     _expect(booking, S.CONFIRMED)
+    _expect_no_cancel_request(booking)
     if booking.with_driver and booking.driver_id is None:
         raise ValidationError({"driver": _("Assign a driver before the trip starts.")})
     record_odometer(
@@ -583,9 +636,12 @@ def cancel(booking: Booking, *, user, reason: str = "", by_customer: bool) -> Bo
         raise ValidationError({"status": _("The pickup time has passed. Please contact us to cancel.")})
     paid = booking.paid_cents()
     if paid and by_customer:
-        bs = BookingSettings.for_company(booking.company)
-        hours_before = (booking.start_at - now).total_seconds() / 3600
-        booking.refund_due_cents = paid if hours_before >= bs.free_cancellation_hours else 0
+        booking.refund_due_cents = _policy_refund(booking, paid, now)
+    elif booking.cancel_requested_at:
+        # Finishing a customer's request: the refund follows the policy at the time they asked.
+        booking.refund_due_cents = _policy_refund(booking, paid, booking.cancel_requested_at)
+        booking.needs_attention = False
+        booking.attention_note = ""
     else:
         booking.refund_due_cents = paid  # staff cancellations refund in full by default
     Payment.objects.filter(
@@ -604,15 +660,61 @@ def cancel(booking: Booking, *, user, reason: str = "", by_customer: bool) -> Bo
     return booking
 
 
+def _policy_refund(booking: Booking, paid: int, when) -> int:
+    """Full refund if cancelled at least free_cancellation_hours before pickup, else none."""
+    bs = BookingSettings.for_company(booking.company)
+    hours_before = (booking.start_at - when).total_seconds() / 3600
+    return paid if hours_before >= bs.free_cancellation_hours else 0
+
+
+def _expect_no_cancel_request(booking: Booking):
+    if booking.cancel_requested_at:
+        raise ValidationError({"status": _("The customer asked to cancel this booking. Cancel it instead.")})
+
+
+@transaction.atomic
+def request_cancel(booking: Booking, *, user, reason: str = "") -> Booking:
+    """Customer cancels. Unpaid bookings are cancelled at once. Once money is in (or a
+    bank slip is waiting), the booking is never cancelled automatically: the customer's
+    request frees the vehicle for others straight away, and staff cancel it by hand."""
+    booking = _locked(booking)
+    if booking.status in (S.DRAFT, S.PENDING_PAYMENT) and not booking.paid_cents():
+        return cancel(booking, user=user, reason=reason, by_customer=True)
+    _expect(booking, S.PAYMENT_REVIEW, S.PENDING_APPROVAL, S.CONFIRMED)
+    if booking.cancel_requested_at:
+        raise ValidationError({"status": _("You have already asked to cancel this booking.")})
+    now = timezone.now()
+    if booking.start_at <= now:
+        raise ValidationError({"status": _("The pickup time has passed. Please contact us to cancel.")})
+    booking.cancel_requested_at = now
+    booking.cancel_request_reason = reason
+    booking.blocks_vehicle = False  # free for the next customer
+    booking.hold_until = None
+    booking.refund_due_cents = _policy_refund(booking, booking.paid_cents(), now)
+    booking.needs_attention = True
+    booking.attention_note = _("The customer asked to cancel. The vehicle is free again: cancel the booking and settle the refund.")
+    booking.save()
+    notify.cancel_requested(booking)
+    return booking
+
+
 def expire_old_drafts(company) -> int:
+    """Expire unpaid website drafts (see draft_expires_at) and any draft whose pickup
+    time has passed."""
+    from django.db.models import Exists, OuterRef, Q
+
     bs = BookingSettings.for_company(company)
     now = timezone.now()
-    cutoff = now - timedelta(days=bs.draft_expiry_days)
-    from django.db.models import Q
-
+    rejected = Exists(Payment.objects.filter(booking=OuterRef("pk"), status=Payment.Status.REJECTED))
+    paid = Exists(Payment.objects.filter(booking=OuterRef("pk"), status=Payment.Status.SUCCEEDED))
+    website = Q(source=Booking.Source.WEBSITE) & ~paid
+    stale = website & (
+        (Q(updated_at__lt=now - timedelta(minutes=bs.draft_expiry_minutes)) & ~rejected)
+        | (Q(updated_at__lt=now - timedelta(hours=bs.bank_slip_hold_hours)) & rejected)
+    )
     return (
         Booking.objects.for_company(company)
         .filter(status=S.DRAFT)
-        .filter(Q(created_at__lt=cutoff) | Q(start_at__lt=now))
+        .filter(stale | Q(start_at__lt=now))
         .update(status=S.EXPIRED, updated_at=now)
     )

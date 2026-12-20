@@ -74,6 +74,20 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
     return () => clearInterval(id);
   }, [waiting, load]);
 
+  // Unpaid draft: count down to its expiry; at zero, stop offering payment and reload.
+  const expiresAt = booking?.status === "draft" ? booking.draft_expires_at : null;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!expiresAt) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [expiresAt]);
+  const msLeft = expiresAt ? new Date(expiresAt).getTime() - now : null;
+  const draftExpired = msLeft !== null && msLeft <= 0;
+  useEffect(() => {
+    if (draftExpired) void load();
+  }, [draftExpired, load]);
+
   // Submit the PayHere form once it is rendered.
   useEffect(() => {
     if (payForm) formRef.current?.submit();
@@ -123,8 +137,10 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
       setNotice(b.slipUploaded);
     });
 
+  // Once money is in, cancelling only sends a request: staff finish it.
+  const asRequest = !!booking && (booking.paid_cents > 0 || !["draft", "pending_payment"].includes(booking.status));
   const cancel = () => {
-    if (!window.confirm(b.cancelConfirm)) return;
+    if (!window.confirm(asRequest ? b.requestCancelConfirm : b.cancelConfirm)) return;
     void run(async () => setBooking(await bff<CustomerBooking>(`/my/bookings/${reference}/cancel/`, { method: "POST", locale: lang })));
   };
 
@@ -204,8 +220,24 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
         </dl>
       </Card>
 
-      {booking.can_pay && settings && (
+      {(draftExpired || booking.status === "expired") && (
+        <Card>
+          <p className="mb-3 text-sm text-red-700">{b.draftExpired}</p>
+          <Link href={`/${lang}/vehicles/${booking.vehicle.id}`} className="text-sm font-medium underline">
+            {b.bookAgain}
+          </Link>
+        </Card>
+      )}
+
+      {booking.can_pay && settings && !draftExpired && (
         <Card title={b.payTitle}>
+          {msLeft !== null && msLeft > 0 && (
+            <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800" role="timer" aria-live="off">
+              {fill(b.draftTimer, {
+                time: `${Math.floor(msLeft / 60000)}:${String(Math.floor((msLeft % 60000) / 1000)).padStart(2, "0")}`,
+              })}
+            </p>
+          )}
           <p className="mb-2 text-sm text-zinc-600">{b.payHint}</p>
           <p className="mb-4 text-lg font-semibold">{formatLKR(due)}</p>
           {booking.hold_until && booking.status === "pending_payment" && (
@@ -269,10 +301,17 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
 
       {(booking.can_review || booking.review) && <ReviewCard booking={booking} t={t} lang={lang} onSaved={setBooking} />}
 
+      {booking.cancel_requested_at && !["cancelled", "expired"].includes(booking.status) && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {fill(b.cancelRequested, { time: formatDateTime(booking.cancel_requested_at, lang) })}
+          {booking.refund_due_cents > 0 && <> {fill(b.refundExpected, { amount: formatLKR(booking.refund_due_cents) })}</>}
+        </p>
+      )}
+
       {booking.can_cancel && (
         <div className="flex flex-col items-start gap-1">
           <Button tone="danger" disabled={busy} onClick={cancel}>
-            {b.cancel}
+            {asRequest ? b.requestCancel : b.cancel}
           </Button>
           {settings && <p className="text-xs text-zinc-500">{fill(b.cancelPolicy, { hours: settings.free_cancellation_hours })}</p>}
         </div>

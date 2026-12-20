@@ -121,6 +121,7 @@ class CustomerBookingSerializer(_BookingBase):
     can_cancel = serializers.SerializerMethodField()
     review = serializers.SerializerMethodField()
     can_review = serializers.SerializerMethodField()
+    draft_expires_at = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -128,8 +129,14 @@ class CustomerBookingSerializer(_BookingBase):
             "reference", "status", "status_display", "vehicle", "with_driver", "driver",
             "start_at", "end_at", "pickup_location", "dropoff_location", "customer_note",
             *_BookingBase.PRICE_FIELDS,
-            "hold_until", "payments", "can_pay", "can_edit", "can_cancel", "review", "can_review", "created_at",
+            "hold_until", "draft_expires_at", "cancel_requested_at", "refund_due_cents", "payments", "can_pay", "can_edit", "can_cancel", "review", "can_review",
+            "created_at",
         ]
+
+    def get_draft_expires_at(self, obj):
+        from .services import draft_expires_at
+
+        return draft_expires_at(obj, BookingSettings.for_company(obj.company))
 
     def get_review(self, obj):
         r = getattr(obj, "review", None)
@@ -155,11 +162,25 @@ class CustomerBookingSerializer(_BookingBase):
     def get_can_cancel(self, obj):
         from django.utils import timezone
 
-        return obj.status in Booking.CANCELLABLE and obj.start_at > timezone.now()
+        return obj.status in Booking.CANCELLABLE and obj.start_at > timezone.now() and not obj.cancel_requested_at
+
+
+class AgreementFileSerializer(serializers.Serializer):
+    def to_representation(self, obj):
+        request = self.context.get("request")
+        path = f"/api/bookings/{obj.booking_id}/agreement/{obj.pk}/file/"
+        return {
+            "id": obj.pk,
+            "name": obj.original_name or obj.file.name.rsplit("/", 1)[-1],
+            "url": request.build_absolute_uri(path) if request else path,
+            "uploaded_by_name": str(obj.uploaded_by) if obj.uploaded_by else None,
+            "created_at": obj.created_at,
+        }
 
 
 class AdminBookingSerializer(_BookingBase):
     customer = serializers.SerializerMethodField()
+    agreement_files = serializers.SerializerMethodField()
     driver_name = serializers.SerializerMethodField()
     payments = serializers.SerializerMethodField()
     vehicle_registration = serializers.CharField(source="vehicle.registration_no", read_only=True)
@@ -174,7 +195,8 @@ class AdminBookingSerializer(_BookingBase):
             *_BookingBase.PRICE_FIELDS,
             "start_odometer_km", "end_odometer_km", "hold_until", "needs_attention", "attention_note",
             "submitted_at", "confirmed_at", "started_at", "completed_at", "cancelled_at", "cancel_reason",
-            "payments", "created_at",
+            "cancel_requested_at", "cancel_request_reason", "refund_due_cents",
+            "payments", "agreement_files", "created_at",
         ]
 
     def get_customer(self, obj):
@@ -191,6 +213,9 @@ class AdminBookingSerializer(_BookingBase):
     def get_driver_name(self, obj):
         return str(obj.driver) if obj.driver else None
 
+    def get_agreement_files(self, obj):
+        return AgreementFileSerializer(obj.agreement_files.all(), many=True, context=self.context).data
+
     def get_payments(self, obj):
         return AdminPaymentSerializer(obj.payments.all(), many=True, context=self.context).data
 
@@ -200,7 +225,7 @@ class AdminBookingListSerializer(AdminBookingSerializer):
         fields = [
             "id", "reference", "status", "status_display", "vehicle_registration", "customer",
             "with_driver", "driver_name", "start_at", "end_at", "total_cents", "grand_total_cents",
-            "paid_cents", "needs_attention", "source",
+            "paid_cents", "needs_attention", "cancel_requested_at", "source",
         ]
 
     def get_customer(self, obj):

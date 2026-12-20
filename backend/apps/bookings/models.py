@@ -7,7 +7,9 @@ Lifecycle:
                           with driver: PENDING_APPROVAL ─driver assigned→ CONFIRMED
                           without driver: ──────────────────────────────→ CONFIRMED
     CONFIRMED ─handover→ ONGOING ─return→ COMPLETED
-    Any state before ONGOING → CANCELLED.  Old drafts → EXPIRED.
+    Any state before ONGOING → CANCELLED (unpaid: by the customer; once paid, the
+    customer only asks to cancel, which frees the vehicle, and staff cancel it).  Unpaid website drafts → EXPIRED after a few
+    minutes (draft_expiry_minutes); any draft → EXPIRED once its pickup time passes.
 
 Double booking is impossible: while `blocks_vehicle` is true the database refuses any
 overlapping booking for the same vehicle (and the same driver).
@@ -18,12 +20,13 @@ import secrets
 from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
-from django.core.validators import MaxValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Func, Q
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import TenantScopedModel, TimeStampedModel
+from apps.core.uploads import private_upload
 
 
 class BookingSettings(TimeStampedModel):
@@ -42,7 +45,11 @@ class BookingSettings(TimeStampedModel):
     bank_slip_hold_hours = models.PositiveSmallIntegerField(
         default=24, help_text=_("How long the vehicle is held while a bank slip is checked")
     )
-    draft_expiry_days = models.PositiveSmallIntegerField(default=7)
+    draft_expiry_minutes = models.PositiveSmallIntegerField(
+        default=5,
+        validators=[MinValueValidator(1)],
+        help_text=_("A website booking that isn't paid for this long is expired, so it can't hold up the customer's choice"),
+    )
     free_cancellation_hours = models.PositiveSmallIntegerField(
         default=48, help_text=_("Advance is refundable if cancelled this long before pickup")
     )
@@ -178,6 +185,10 @@ class Booking(TenantScopedModel):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     cancel_reason = models.CharField(max_length=300, blank=True)
+    # The customer asked to cancel a paid booking. The vehicle is freed at once;
+    # staff finish the cancellation (and settle the refund) by hand.
+    cancel_requested_at = models.DateTimeField(null=True, blank=True)
+    cancel_request_reason = models.CharField(max_length=300, blank=True)
     refund_due_cents = models.PositiveBigIntegerField(default=0)
 
     class Meta:
@@ -233,3 +244,24 @@ class Booking(TenantScopedModel):
 
     def balance_cents(self) -> int:
         return self.grand_total_cents - self.paid_cents()
+
+
+MAX_AGREEMENT_FILES = 10
+
+
+class BookingAgreementFile(TenantScopedModel):
+    """A photo or scan of the rental agreement the customer signed at pickup.
+    Private: only office staff can open it."""
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="agreement_files")
+    file = models.FileField(upload_to=private_upload("rental-agreements"))
+    original_name = models.CharField(max_length=200, blank=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+
+    def __str__(self):
+        return f"Agreement for {self.booking.reference}"

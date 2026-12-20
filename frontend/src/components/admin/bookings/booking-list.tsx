@@ -81,7 +81,11 @@ export function BookingList() {
                   </Td>
                   <Td>
                     <Badge tone={STATUS_TONE[r.status]}>{t.booking.statuses[r.status as keyof typeof t.booking.statuses]}</Badge>
-                    {r.needs_attention && <span className="block text-xs text-red-700">{b.needsAttention}</span>}
+                    {r.cancel_requested_at ? (
+                      <span className="block text-xs font-medium text-red-700">{b.cancelRequested}</span>
+                    ) : (
+                      r.needs_attention && <span className="block text-xs text-red-700">{b.needsAttention}</span>
+                    )}
                   </Td>
                   <Td>{formatLKR(r.grand_total_cents)}</Td>
                   <Td>{formatLKR(r.paid_cents)}</Td>

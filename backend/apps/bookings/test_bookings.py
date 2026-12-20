@@ -584,9 +584,11 @@ class TestCancel:
         with commit():
             res = cust.post(f"{MY}{b.reference}/cancel/", {"reason": "Plans changed"}, format="json")
         assert res.status_code == 200
-        assert res.data["status"] == "cancelled" and res.data["refund_due_cents"] == 400000
+        # Paid: the customer's cancel is a request; staff finish it. The vehicle is freed now.
+        assert res.data["status"] == "confirmed" and res.data["cancel_requested_at"]
+        assert res.data["refund_due_cents"] == 400000
         assert not Booking.objects.get().blocks_vehicle
-        assert Notification.objects.filter(recipient=owner.user, kind="booking_cancelled", level="warning").exists()
+        assert Notification.objects.filter(recipient=owner.user, kind="booking_cancel_requested", level="warning").exists()
 
     def test_late_cancellation_forfeits_advance(self, cust, vehicle, bs):
         bs.min_lead_hours = 0
@@ -623,13 +625,165 @@ class TestCancel:
         assert b.status == "cancelled" and b.needs_attention and b.refund_due_cents == 400000
 
 
-def test_old_drafts_expire(company, cust, vehicle, bs):
-    draft(cust, vehicle)
-    Booking.objects.update(created_at=timezone.now() - 8 * DAY)
-    from apps.bookings.tasks import expire_old_drafts
+class TestDraftExpiry:
+    def run(self):
+        from apps.bookings.tasks import expire_old_drafts
 
-    assert expire_old_drafts.delay().get() == 1
-    assert Booking.objects.get().status == "expired"
+        return expire_old_drafts.delay().get()
+
+    def age(self, minutes):
+        Booking.objects.update(updated_at=timezone.now() - timedelta(minutes=minutes))
+
+    def test_unpaid_website_draft_expires_after_five_minutes(self, cust, vehicle, bs):
+        ref = draft(cust, vehicle).data["reference"]
+        exp = cust.get(f"{MY}{ref}/").data["draft_expires_at"]
+        assert exp is not None
+        self.age(4)
+        assert self.run() == 0
+        self.age(6)
+        assert self.run() == 1
+        assert Booking.objects.get().status == "expired"
+
+    def test_stale_draft_cannot_be_paid_or_edited(self, cust, vehicle, bs):
+        ref = draft(cust, vehicle).data["reference"]
+        self.age(6)  # the task hasn't run yet
+        res = cust.post(f"{MY}{ref}/pay_online/")
+        assert res.status_code == 400 and "status" in res.data
+        res = cust.post(f"{MY}{ref}/bank_slip/", {"slip": slip()}, format="multipart")
+        assert res.status_code == 400
+        assert not Booking.objects.get().blocks_vehicle
+
+    def test_company_can_change_the_minutes(self, cust, vehicle, bs):
+        bs.draft_expiry_minutes = 30
+        bs.save()
+        draft(cust, vehicle)
+        self.age(20)
+        assert self.run() == 0
+
+    def test_rejected_slip_gets_the_bank_slip_time(self, cust, owner, vehicle, bs):
+        ref = draft(cust, vehicle).data["reference"]
+        cust.post(f"{MY}{ref}/bank_slip/", {"slip": slip()}, format="multipart")
+        b = Booking.objects.get()
+        p = b.payments.get()
+        owner.post(f"{ADMIN}{b.pk}/payments/{p.pk}/review/", {"approve": False, "note": "Blurry"}, format="json")
+        self.age(60)
+        assert self.run() == 0  # the customer has time to send a new slip
+        self.age(25 * 60)
+        assert self.run() == 1
+
+    def test_office_drafts_wait_until_pickup(self, owner, vehicle, bs):
+        res = owner.post(
+            ADMIN,
+            {"vehicle": vehicle.pk, "start_at": iso(at(3)), "end_at": iso(at(5)), "customer_phone": "0771234567", "customer_name": "Walk In"},
+            format="json",
+        )
+        assert res.status_code == 201, res.data
+        self.age(60 * 24)
+        assert self.run() == 0
+        Booking.objects.update(start_at=timezone.now() - timedelta(hours=1))
+        assert self.run() == 1
+
+
+class TestCancelRequest:
+    def confirmed(self, cust, vehicle, bs, api, start=5):
+        ref = draft(cust, vehicle, start=start).data["reference"]
+        api.post(NOTIFY, notify_payload(pay_online(cust, ref), bs))
+        b = Booking.objects.get(reference=ref)
+        assert b.status == "confirmed" and b.blocks_vehicle
+        return b
+
+    def test_unpaid_booking_is_cancelled_at_once(self, cust, vehicle, bs):
+        ref = draft(cust, vehicle).data["reference"]
+        res = cust.post(f"{MY}{ref}/cancel/")
+        assert res.status_code == 200 and res.data["status"] == "cancelled"
+
+    def test_paid_booking_only_records_a_request_and_frees_the_vehicle(self, cust, owner, vehicle, bs, api):
+        b = self.confirmed(cust, vehicle, bs, api)
+        res = cust.post(f"{MY}{b.reference}/cancel/", {"reason": "Plans changed"}, format="json")
+        assert res.status_code == 200, res.data
+        assert res.data["status"] == "confirmed" and res.data["cancel_requested_at"] and not res.data["can_cancel"]
+        b.refresh_from_db()
+        assert not b.blocks_vehicle and b.needs_attention and b.refund_due_cents == b.paid_cents()
+        # Another customer can now book the same dates
+        assert services.is_available(vehicle, b.start_at, b.end_at)
+        # Asking twice is refused; the booking can't go on as normal
+        assert cust.post(f"{MY}{b.reference}/cancel/").status_code == 400
+        assert owner.post(f"{ADMIN}{b.pk}/start/", {"odometer_km": 1000}, format="json").status_code == 400
+
+    def test_staff_finish_the_cancellation(self, cust, owner, vehicle, bs, api):
+        b = self.confirmed(cust, vehicle, bs, api)
+        cust.post(f"{MY}{b.reference}/cancel/")
+        res = owner.post(f"{ADMIN}{b.pk}/cancel/", {"reason": "Customer request"}, format="json")
+        assert res.status_code == 200 and res.data["status"] == "cancelled"
+        b.refresh_from_db()
+        assert not b.needs_attention and b.refund_due_cents == b.paid_cents()
+
+    def test_late_request_follows_refund_policy(self, cust, owner, vehicle, bs, api):
+        b = self.confirmed(cust, vehicle, bs, api, start=1)  # within free_cancellation_hours
+        cust.post(f"{MY}{b.reference}/cancel/")
+        owner.post(f"{ADMIN}{b.pk}/cancel/", format="json")
+        b.refresh_from_db()
+        assert b.status == "cancelled" and b.refund_due_cents == 0
+
+    def test_paid_draft_never_expires(self, cust, owner, vehicle, bs):
+        ref = draft(cust, vehicle).data["reference"]
+        b = Booking.objects.get()
+        Payment.objects.create(
+            company=b.company, booking=b, kind="advance", method="cash", amount_cents=100, status="succeeded"
+        )
+        Booking.objects.update(updated_at=timezone.now() - timedelta(minutes=30))
+        from apps.bookings.tasks import expire_old_drafts
+
+        assert expire_old_drafts.delay().get() == 0
+        assert cust.get(f"{MY}{ref}/").data["draft_expires_at"] is None
+
+
+class TestAgreement:
+    def confirmed(self, cust, vehicle, bs, api):
+        ref = draft(cust, vehicle).data["reference"]
+        api.post(NOTIFY, notify_payload(pay_online(cust, ref), bs))
+        return Booking.objects.get(reference=ref)
+
+    def photo(self, name="agreement.jpg"):
+        return SimpleUploadedFile(name, b"\xff\xd8\xff fake jpeg", content_type="image/jpeg")
+
+    def test_upload_with_trip_start_and_open_it(self, cust, owner, vehicle, bs, api):
+        b = self.confirmed(cust, vehicle, bs, api)
+        res = owner.post(
+            f"{ADMIN}{b.pk}/start/", {"odometer_km": 1000, "agreement": [self.photo(), self.photo("p2.png")]},
+            format="multipart",
+        )
+        assert res.status_code == 200, res.data
+        assert res.data["status"] == "ongoing" and len(res.data["agreement_files"]) == 2
+        assert res.data["agreement_files"][0]["name"] == "agreement.jpg"
+        f = res.data["agreement_files"][0]
+        assert owner.get(f"{ADMIN}{b.pk}/agreement/{f['id']}/file/").status_code == 200
+        # Customers never see it
+        assert "agreement_files" not in cust.get(f"{MY}{b.reference}/").data
+
+    def test_add_later_and_remove(self, cust, owner, vehicle, bs, api):
+        b = self.confirmed(cust, vehicle, bs, api)
+        res = owner.post(f"{ADMIN}{b.pk}/agreement/", {"agreement": self.photo()}, format="multipart")
+        assert res.status_code == 200, res.data
+        fid = res.data["agreement_files"][0]["id"]
+        res = owner.post(f"{ADMIN}{b.pk}/agreement/{fid}/remove/")
+        assert res.status_code == 200 and res.data["agreement_files"] == []
+
+    def test_rules(self, cust, owner, vehicle, bs, api):
+        ref = draft(cust, vehicle).data["reference"]
+        b = Booking.objects.get(reference=ref)
+        # Not before the booking is confirmed
+        assert owner.post(f"{ADMIN}{b.pk}/agreement/", {"agreement": self.photo()}, format="multipart").status_code == 400
+        api.post(NOTIFY, notify_payload(pay_online(cust, ref), bs))
+        bad = SimpleUploadedFile("a.exe", b"MZ", content_type="application/octet-stream")
+        assert owner.post(f"{ADMIN}{b.pk}/agreement/", {"agreement": bad}, format="multipart").status_code == 400
+        too_many = [self.photo(f"{i}.jpg") for i in range(11)]
+        assert owner.post(f"{ADMIN}{b.pk}/agreement/", {"agreement": too_many}, format="multipart").status_code == 400
+        # A failed upload with the trip start doesn't start the trip
+        res = owner.post(f"{ADMIN}{b.pk}/start/", {"odometer_km": 1000, "agreement": bad}, format="multipart")
+        assert res.status_code == 400
+        b.refresh_from_db()
+        assert b.status == "confirmed"
 
 
 def test_busy_periods_hide_customer_details(api, cust, vehicle, bs):

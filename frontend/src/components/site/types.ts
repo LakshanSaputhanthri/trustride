@@ -36,6 +36,10 @@ export type CustomerBooking = {
   balance_cents: number;
   refund_due_cents: number;
   hold_until: string | null;
+  /** Unpaid website draft: when it expires. */
+  draft_expires_at: string | null;
+  /** The customer asked to cancel a paid booking; staff will finish it. */
+  cancel_requested_at: string | null;
   payments: CustomerPayment[];
   can_pay: boolean;
   can_edit: boolean;

@@ -13,7 +13,7 @@ type Settings = {
   min_advance_cents: number;
   payment_hold_minutes: number;
   bank_slip_hold_hours: number;
-  draft_expiry_days: number;
+  draft_expiry_minutes: number;
   free_cancellation_hours: number;
   min_lead_hours: number;
   bank_transfer_details: string;
@@ -28,7 +28,7 @@ const NUMBERS = [
   "advance_percent",
   "payment_hold_minutes",
   "bank_slip_hold_hours",
-  "draft_expiry_days",
+  "draft_expiry_minutes",
   "free_cancellation_hours",
   "min_lead_hours",
 ] as const;

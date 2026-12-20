@@ -49,8 +49,13 @@ The browser never holds a token. Every page calls `/bff/<api path>` on its own h
 Each host has its own cookies, so being logged in on a company site doesn't log you into the admin.
 
 ## Bookings and payments
-- A booking starts as a **draft** (price snapshotted, nothing reserved). Drafts expire after
-  `draft_expiry_days`.
+- A booking starts as a **draft** (price snapshotted, nothing reserved). An unpaid website draft
+  expires `draft_expiry_minutes` (default 5) after it was last changed; the customer sees a
+  countdown. Office drafts, and drafts with money received, wait until pickup time.
+- Once money is in (or a bank slip is waiting) a booking is **never cancelled automatically**. A
+  customer's cancel becomes a **cancel request**: the vehicle is freed for others at once, staff
+  are notified, and staff cancel the booking by hand (refund per `free_cancellation_hours`, judged
+  at the time of the request).
 - Paying reserves the vehicle: online (PayHere) holds it for `payment_hold_minutes`, a bank slip
   for `bank_slip_hold_hours`. A PostgreSQL exclusion constraint makes double-booking impossible.
 - The advance (`advance_percent`, at least `min_advance_cents`) confirms the booking. Bookings

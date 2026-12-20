@@ -22,7 +22,7 @@ from apps.payments import payhere
 from apps.payments.models import Payment
 
 from . import services
-from .models import Booking, BookingSettings
+from .models import Booking, BookingAgreementFile, BookingSettings
 from .serializers import (
     AdminBookingListSerializer,
     AdminBookingSerializer,
@@ -209,7 +209,7 @@ class CustomerBookingViewSet(
     def cancel(self, request, reference=None):
         booking = self.get_object()
         with ServiceErrors():
-            services.cancel(booking, user=request.user, reason=str(request.data.get("reason", ""))[:300], by_customer=True)
+            booking = services.request_cancel(booking, user=request.user, reason=str(request.data.get("reason", ""))[:300])
         return self._out(booking)
 
     @action(detail=True, methods=["post"])
@@ -229,7 +229,7 @@ class CustomerBookingViewSet(
 
 class AdminBookingViewSet(TenantScopedViewSet):
     queryset = Booking.objects.select_related("vehicle", "customer__user", "driver").prefetch_related(
-        "payments", "vehicle__photos"
+        "payments", "vehicle__photos", "agreement_files__uploaded_by"
     )
     http_method_names = ["get", "post", "patch", "head", "options"]  # bookings are never deleted
     filterset_fields = ["status", "vehicle", "driver", "needs_attention", "with_driver", "source"]
@@ -326,10 +326,36 @@ class AdminBookingViewSet(TenantScopedViewSet):
 
     @action(detail=True, methods=["post"])
     def start(self, request, pk=None):
+        """Start the trip. Photos of the signed agreement may come along ("agreement")."""
         km = _int(request.data, "odometer_km")
-        with ServiceErrors():
+        files = _agreement_uploads(request)
+        with ServiceErrors(), transaction.atomic():
             booking = services.start_trip(self.get_object(), odometer_km=km, user=request.user)
+            if files:
+                services.add_agreement_files(booking, files, user=request.user)
         return self._out(booking)
+
+    @action(detail=True, methods=["post"])
+    def agreement(self, request, pk=None):
+        files = _agreement_uploads(request)
+        if not files:
+            raise ValidationError({"agreement": _("Choose a photo or PDF of the signed agreement.")})
+        with ServiceErrors():
+            services.add_agreement_files(self.get_object(), files, user=request.user)
+        return self._out(self.get_object())
+
+    @action(detail=True, methods=["get"], url_path=r"agreement/(?P<file_id>\d+)/file")
+    def agreement_file(self, request, pk=None, file_id=None):
+        item = get_object_or_404(BookingAgreementFile, pk=file_id, booking=self.get_object())
+        return serve_private_file(item.file)
+
+    @action(detail=True, methods=["post"], url_path=r"agreement/(?P<file_id>\d+)/remove")
+    def remove_agreement(self, request, pk=None, file_id=None):
+        booking = self.get_object()
+        if booking.status == Booking.Status.COMPLETED and request.membership.role not in ADMIN_ROLES:
+            raise ValidationError({"agreement": _("Only owners and managers can remove files from a finished trip.")})
+        services.remove_agreement_file(get_object_or_404(BookingAgreementFile, pk=file_id, booking=booking))
+        return self._out(self.get_object())
 
     @action(detail=True, methods=["post"])
     def complete(self, request, pk=None):
@@ -380,6 +406,16 @@ class AdminBookingViewSet(TenantScopedViewSet):
     def payment_slip(self, request, pk=None, payment_id=None):
         payment = get_object_or_404(Payment, pk=payment_id, booking=self.get_object())
         return serve_private_file(payment.slip)
+
+
+def _agreement_uploads(request):
+    files = request.FILES.getlist("agreement")
+    for f in files:
+        try:
+            check_upload(f)
+        except serializers.ValidationError as exc:
+            raise ValidationError({"agreement": exc.detail}) from exc
+    return files
 
 
 def _int(data, key, default=None):

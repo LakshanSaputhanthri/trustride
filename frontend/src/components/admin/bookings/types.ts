@@ -59,6 +59,9 @@ export type AdminBooking = {
   needs_attention: boolean;
   attention_note: string;
   cancel_reason: string;
+  cancel_requested_at: string | null;
+  cancel_request_reason: string;
+  agreement_files: { id: number; name: string; url: string; uploaded_by_name: string | null; created_at: string }[];
   payments: AdminPayment[];
   created_at: string;
 };
@@ -78,6 +81,7 @@ export type AdminBookingRow = Pick<
   | "grand_total_cents"
   | "paid_cents"
   | "needs_attention"
+  | "cancel_requested_at"
   | "source"
 > & { customer: { name: string; phone: string } };
 

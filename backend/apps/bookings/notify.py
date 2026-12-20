@@ -187,6 +187,25 @@ def booking_cancelled(booking, by_customer: bool):
         )
 
 
+def cancel_requested(booking):
+    company = booking.company.name
+    _to_customer(
+        booking,
+        lambda: _("%(company)s: we got your request to cancel booking %(ref)s. We will confirm it soon.")
+        % {"company": company, "ref": booking.reference},
+    )
+    _to_admins(
+        booking,
+        "booking_cancel_requested",
+        Notification.Level.WARNING,
+        lambda: (
+            _("Customer asked to cancel: %(ref)s") % {"ref": booking.reference},
+            booking.cancel_request_reason
+            or (_("Refund due: %(amount)s.") % {"amount": _rs(booking.refund_due_cents)} if booking.refund_due_cents else ""),
+        ),
+    )
+
+
 def needs_attention(booking):
     _to_admins(
         booking,
