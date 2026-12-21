@@ -1,9 +1,11 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { PageContainer } from "@/components/site/page-container";
-
 import { MyBookings } from "@/components/site/my-bookings";
+import { PageContainer } from "@/components/site/page-container";
 import { getDictionary } from "@/lib/i18n";
+
+export const metadata = { robots: { index: false, follow: false } };
 
 export default function MyBookingsPage({ params }: PageProps<"/site/[tenant]/[lang]/my/bookings">) {
   return (
@@ -15,7 +17,12 @@ export default function MyBookingsPage({ params }: PageProps<"/site/[tenant]/[la
   );
 }
 
-async function Content({ params }: { params: Promise<{ lang: string }> }) {
+async function Content({
+  params,
+}: {
+  params: Promise<{ tenant: string; lang: string }>;
+}) {
+  await connection(); // per-customer page: always render at request time
   const { lang } = await params;
   const t = getDictionary(lang);
   return (

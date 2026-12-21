@@ -130,10 +130,9 @@ export type PublicBookingSettings = {
   min_advance_cents: number;
   payment_hold_minutes: number;
   bank_slip_hold_hours: number;
-  free_cancellation_hours: number;
+  free_cancellation_days: number;
   min_lead_hours: number;
   bank_transfer_details: string;
-  payhere_enabled: boolean;
 };
 
 export type PublicReview = { id: number; name: string; rating: number; comment: string; reply: string; vehicle: string; created_at: string };

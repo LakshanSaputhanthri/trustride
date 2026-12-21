@@ -21,9 +21,13 @@ platform owner manages everything from the Django admin.
 ## Accounts
 - `User` is one person, identified by phone (stored as E.164, e.g. `+94771234567`).
 - `Membership` gives a user a role in a company: owner, manager, staff, driver.
-- `Customer` is a user's profile at one company; it's created on first login to that site.
-- **Customers** log into company websites by SMS code (`/api/auth/otp/request/`,
-  `/api/auth/otp/verify/`); the first login signs them up.
+- `Customer` is a user's profile at one company, created the first time they log in there.
+- **Customers** sign up on a company website with name, email, mobile and password
+  (`/api/auth/signup/`). The mobile is checked once with an SMS code (`/api/auth/otp/request/`),
+  so nobody can claim someone else's number. A number added earlier by the office (no password
+  yet) becomes the new account, with its bookings. They then log in with email + password
+  (`/api/auth/site-login/`) and see their history under *My bookings*. *Forgot password* emails a
+  reset link (`/api/auth/password-reset/`, `/confirm/`; valid 3 days, works once).
 - **Staff and drivers** log into the admin and driver portals with email + password
   (`/api/auth/login/`). The platform admin sets both in `/super/` → People → Users and gives the
   user a role under Memberships; only users with an active membership get in. Emails are unique
@@ -31,8 +35,6 @@ platform owner manages everything from the Django admin.
   name) or *Profile* (driver portal) (`/api/auth/password/`). There is no self-service reset yet:
   the platform admin sets a new password in `/super/`.
 - Platform admins use `/super/` with phone (or `superadmin` locally) + password.
-- OTP limits: 6 digits, 5-minute expiry, 5 attempts, 60 s resend cooldown, 10 per phone per day,
-  plus per-IP rate limits.
 
 ## Browser sessions (`/bff`)
 The browser never holds a token. Every page calls `/bff/<api path>` on its own host
@@ -49,28 +51,32 @@ The browser never holds a token. Every page calls `/bff/<api path>` on its own h
 Each host has its own cookies, so being logged in on a company site doesn't log you into the admin.
 
 ## Bookings and payments
+- **Booking needs a customer login.** Every booking (website or office) also has a private link
+  (`/<lang>/booking/<ref>?key=...`), sent by SMS and shown to staff, that opens it without
+  logging in: pay, upload the slip, cancel and later review.
+- When a booking is confirmed, the customer is emailed a **receipt** (booking, totals and every
+  payment received). The booking page has *Print receipt* once money is in.
 - A booking starts as a **draft** (price snapshotted, nothing reserved). An unpaid website draft
   expires `draft_expiry_minutes` (default 5) after it was last changed; the customer sees a
   countdown. Office drafts, and drafts with money received, wait until pickup time.
 - Once money is in (or a bank slip is waiting) a booking is **never cancelled automatically**. A
   customer's cancel becomes a **cancel request**: the vehicle is freed for others at once, staff
-  are notified, and staff cancel the booking by hand (refund per `free_cancellation_hours`, judged
+  are notified, and staff cancel the booking by hand (refund per `free_cancellation_days`, judged
   at the time of the request).
-- Paying reserves the vehicle: online (PayHere) holds it for `payment_hold_minutes`, a bank slip
-  for `bank_slip_hold_hours`. A PostgreSQL exclusion constraint makes double-booking impossible.
+- There is no online card payment. Customers pay the advance by bank transfer and upload the
+  slip, which holds the vehicle for `bank_slip_hold_hours` while staff check it; staff can also
+  record cash, card or bank-transfer payments at the office, and "hold" a draft for
+  `payment_hold_minutes`. A PostgreSQL exclusion constraint makes double-booking impossible.
 - The advance (`advance_percent`, at least `min_advance_cents`) confirms the booking. Bookings
   with a driver go to **pending approval** first; staff pick a driver (who can't be double-booked
   either) and confirm, which sends the customer the confirmation SMS/email.
-- Only PayHere's server-to-server notify call (`/api/payments/payhere/notify/`, signature, currency
-  and amount checked) marks an online payment as paid. Add your public API URL in PayHere.
 - Trip start/end record odometer readings; km over `km_limit_per_day × days` is charged at the
   vehicle's extra-km rate.
-- Cancelling at least `free_cancellation_hours` before pickup makes the advance refundable;
+- Cancelling at least `free_cancellation_days` before pickup makes the advance refundable;
   owners/managers record the refund.
-- Payment received after a hold expired is kept and the booking is flagged "needs attention".
+- A slip approved after its hold expired (and the vehicle was taken) is kept and the booking is
+  flagged "needs attention".
 - Settings per company: admin portal → Booking settings.
-- Local testing: with `DEBUG=True` and `NEXT_PUBLIC_DEV_PAYMENTS=1`, the booking page shows a
-  "Simulate successful payment" button instead of going to PayHere.
 
 ## Quick start (Makefile)
 Run `make` to list every task.
@@ -88,6 +94,19 @@ make dev                # Django on :8000 and Next.js on :3000 together
 Both create a platform admin (no other data): log into `http://localhost:8000/super/` as
 `superadmin` / `userpassword`. This only works with `DEBUG=true`; the login name and password
 come from `DEV_SUPERADMIN_LOGIN` / `DEV_SUPERADMIN_PASSWORD` (phone: `DEV_SUPERADMIN_PHONE`).
+
+Sample data (DEBUG only), for trying things out:
+
+```bash
+make seed c=j-k         # add sample vehicles, partners, staff, drivers, customers, 6 months of
+                        # bookings, payments, reviews, attendance and last month's payroll
+make seed c=j-k reset=1 # replace the sample data
+make unseed c=j-k       # remove it again (the company's own records are never touched)
+make seed               # or: a separate new company "Ceylon Drive Rentals" (slug demo)
+```
+
+Sample staff and drivers log in with `<role>.<slug without dashes>@trustride.test` (printed at
+the end) and `DEMO_PASSWORD`. Docker: `make seed-docker c=j-k`.
 
 ## Run locally without Docker
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 24, pnpm, PostgreSQL. Redis is optional
@@ -113,9 +132,8 @@ Create a company in `/super/` (e.g. slug `abc`), then open `http://abc.localhost
 (company site) or `http://admin.localhost:3000` (admin portal). Run a Celery worker and beat
 (`uv run celery -A config worker -B`) for hold/draft expiry and fleet alerts, or set
 `CELERY_TASK_ALWAYS_EAGER=true` for notifications without a worker.
-With `SMS_BACKEND=console` the login code is printed in the Django terminal. With `DEBUG=true`
-and `SMS_BACKEND=console` every login code is `000000` (change with `OTP_FIXED_CODE`, or set it
-empty for random codes); it never applies when real SMS are sent.
+With `SMS_BACKEND=console` SMS messages (including each booking's private link) are printed in
+the Django terminal.
 
 ## Run with Docker
 ```bash

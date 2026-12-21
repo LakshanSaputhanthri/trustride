@@ -323,3 +323,80 @@ def test_platform_admin_creates_staff_user_with_email_and_password(client):
     assert res.status_code == 302, res.content.decode()[:2000]
     user = User.objects.get(phone="+94771234567")
     assert user.email == "nimal@example.com" and user.check_password("S3cure-pass-123")
+
+
+class TestCustomerAccounts:
+    SIGNUP, LOGIN = "/api/auth/signup/", "/api/auth/site-login/"
+    PW = "Rental-pass-2027"
+
+    def signup(self, api, outbox, phone="0779876543", email="kamal@example.com", code=None, **kw):
+        if code is None:
+            request_code(api, phone)
+            code = last_code(outbox)
+        body = {"full_name": "Kamal Perera", "email": email, "phone": phone, "code": code, "password": self.PW, **kw}
+        return api.post(self.SIGNUP, body, format="json", HTTP_X_TENANT="abc")
+
+    def test_signup_logs_in_and_creates_customer(self, api, company, sent_sms):
+        res = self.signup(api, sent_sms)
+        assert res.status_code == 201, res.data
+        assert res.data["access"] and res.data["customer"]["full_name"] == "Kamal Perera"
+        u = User.objects.get(phone="+94779876543")
+        assert u.email == "kamal@example.com" and u.check_password(self.PW)
+        assert Customer.objects.filter(company=company, user=u).exists()
+
+    def test_signup_needs_the_sms_code(self, api, company, sent_sms):
+        request_code(api, "0779876543")
+        wrong = "111111" if last_code(sent_sms) != "111111" else "222222"
+        res = self.signup(api, sent_sms, code=wrong)
+        assert res.status_code == 400 and "code" in res.data
+        assert not User.objects.filter(phone="+94779876543").exists()
+
+    def test_signup_rejects_taken_email_weak_password_and_registered_phone(self, api, company, sent_sms):
+        User.objects.create_user("0771111111", password="x", email="taken@example.com")
+        assert "email" in self.signup(api, sent_sms, email="Taken@Example.com").data
+        assert "password" in self.signup(api, sent_sms, password="123").data
+        res = self.signup(api, sent_sms, phone="0771111111", email="new@example.com")
+        assert res.status_code == 400 and "phone" in res.data
+
+    def test_signup_takes_over_a_passwordless_office_customer(self, api, company, sent_sms):
+        u = User.objects.create_user("0779876543")  # added by the office, never logged in
+        Customer.objects.create(company=company, user=u, full_name="K. Perera")
+        assert self.signup(api, sent_sms).status_code == 201
+        u.refresh_from_db()
+        assert u.email == "kamal@example.com" and u.has_usable_password()
+        assert Customer.objects.get(company=company, user=u).full_name == "K. Perera"  # kept
+
+    def test_login_with_email_and_password(self, api, company, sent_sms):
+        self.signup(api, sent_sms)
+        api.credentials()
+        bad = api.post(self.LOGIN, {"email": "kamal@example.com", "password": "nope"}, format="json", HTTP_X_TENANT="abc")
+        assert bad.status_code == 400
+        res = api.post(self.LOGIN, {"email": "KAMAL@example.com", "password": self.PW}, format="json", HTTP_X_TENANT="abc")
+        assert res.status_code == 200 and res.data["access"]
+
+    def test_staff_account_can_book_as_customer_and_blocked_cannot_log_in(self, api, company):
+        staff_user(company)
+        res = api.post(self.LOGIN, {"email": "nimal@example.com", "password": "S3cure-pass-123"}, format="json", HTTP_X_TENANT="abc")
+        assert res.status_code == 200
+        Customer.objects.filter(company=company).update(is_blocked=True)
+        res = api.post(self.LOGIN, {"email": "nimal@example.com", "password": "S3cure-pass-123"}, format="json", HTTP_X_TENANT="abc")
+        assert res.status_code == 403
+
+    def test_password_reset_by_email(self, api, company, mailoutbox):
+        import re
+
+        staff_user(company)
+        res = api.post("/api/auth/password-reset/", {"email": "nimal@example.com"}, format="json", HTTP_X_TENANT="abc")
+        assert res.status_code == 204 and len(mailoutbox) == 1
+        assert api.post("/api/auth/password-reset/", {"email": "nobody@example.com"}, format="json", HTTP_X_TENANT="abc").status_code == 204
+        assert len(mailoutbox) == 1  # nothing sent, same answer
+        m = re.search(r"/reset-password\?uid=([\w-]+)&token=([\w-]+)", mailoutbox[0].body)
+        assert m and "abc.localhost" in mailoutbox[0].body
+        confirm = "/api/auth/password-reset/confirm/"
+        bad = api.post(confirm, {"uid": m[1], "token": "x-y", "new_password": "Brand-new-pass-9"}, format="json")
+        assert bad.status_code == 400
+        ok = api.post(confirm, {"uid": m[1], "token": m[2], "new_password": "Brand-new-pass-9"}, format="json")
+        assert ok.status_code == 204
+        assert User.objects.get(email="nimal@example.com").check_password("Brand-new-pass-9")
+        again = api.post(confirm, {"uid": m[1], "token": m[2], "new_password": "Other-pass-123"}, format="json")
+        assert again.status_code == 400  # link works once

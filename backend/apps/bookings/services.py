@@ -269,7 +269,7 @@ def update_draft(booking: Booking, **changes) -> Booking:
 
 @transaction.atomic
 def checkout(booking: Booking) -> Booking:
-    """Reserve the vehicle for a short time while the customer pays the advance.
+    """Reserve the vehicle (office "hold", or before a bank slip is recorded).
     Re-checks rules and re-prices, since a draft may be days old."""
     booking = _locked(booking)
     bs = BookingSettings.for_company(booking.company)
@@ -345,49 +345,6 @@ def _on_payment_received(booking: Booking):
 
 
 # --- Payments -------------------------------------------------------------------
-
-
-@transaction.atomic
-def start_online_payment(booking: Booking) -> Payment:
-    """Checkout (if needed) and create a pending PayHere payment for the advance due."""
-    booking = checkout(booking) if booking.status in (S.DRAFT, S.PENDING_PAYMENT) else _locked(booking)
-    _expect(booking, S.PENDING_PAYMENT)
-    bs = BookingSettings.for_company(booking.company)
-    if not bs.payhere_ready:
-        raise ValidationError({"method": _("Online payment is not available. Please pay by bank transfer.")})
-    customer = booking.customer
-    if not (customer.email or customer.user.email):
-        raise ValidationError({"email": _("Add your email address before paying online.")})
-    amount = booking.advance_due_cents - booking.paid_cents()
-    Payment.objects.filter(booking=booking, status=Payment.Status.PENDING).update(status=Payment.Status.CANCELLED)
-    return Payment.objects.create(
-        company=booking.company,
-        booking=booking,
-        kind=Payment.Kind.ADVANCE,
-        method=Payment.Method.PAYHERE,
-        amount_cents=amount,
-    )
-
-
-@transaction.atomic
-def payhere_result(payment: Payment, *, succeeded: bool, gateway_ref: str, payload: dict):
-    """Apply a verified PayHere notification. Safe to receive more than once."""
-    payment = Payment.objects.select_for_update().get(pk=payment.pk)
-    booking = _locked(payment.booking)
-    payment.gateway_payload = payload
-    if payment.status == Payment.Status.SUCCEEDED:
-        payment.save(update_fields=["gateway_payload", "updated_at"])
-        return
-    payment.gateway_ref = gateway_ref
-    if succeeded:
-        payment.status = Payment.Status.SUCCEEDED
-        payment.received_at = timezone.now()
-        payment.save()
-        _on_payment_received(booking)
-    else:
-        if payment.status in (Payment.Status.PENDING, Payment.Status.CANCELLED):
-            payment.status = Payment.Status.FAILED
-        payment.save()
 
 
 @transaction.atomic
@@ -661,10 +618,9 @@ def cancel(booking: Booking, *, user, reason: str = "", by_customer: bool) -> Bo
 
 
 def _policy_refund(booking: Booking, paid: int, when) -> int:
-    """Full refund if cancelled at least free_cancellation_hours before pickup, else none."""
+    """Full refund if cancelled at least free_cancellation_days before pickup, else none."""
     bs = BookingSettings.for_company(booking.company)
-    hours_before = (booking.start_at - when).total_seconds() / 3600
-    return paid if hours_before >= bs.free_cancellation_hours else 0
+    return paid if booking.start_at - when >= timedelta(days=bs.free_cancellation_days) else 0
 
 
 def _expect_no_cancel_request(booking: Booking):

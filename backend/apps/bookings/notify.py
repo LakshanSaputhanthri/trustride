@@ -22,7 +22,7 @@ def _when(dt) -> str:
 
 def booking_url(booking, lang: str) -> str:
     site = settings.SITE_URL_TEMPLATE.format(slug=booking.company.slug)
-    return f"{site}/{lang}/my/bookings/{booking.reference}"
+    return f"{site}/{lang}/booking/{booking.reference}?key={booking.guest_key}"
 
 
 def _to_customer(booking, sms_text, email_subject=None, email_body=None):
@@ -88,6 +88,42 @@ def _summary(booking) -> str:
     return "\n".join(lines)
 
 
+def receipt(booking) -> str:
+    """A plain-text receipt: who, what, and every payment received so far."""
+    from apps.payments.models import Payment
+
+    c = booking.company
+    head = [c.name]
+    head += [x for x in (c.address.strip(), c.phone, c.email) if x]
+    lines = [
+        *head,
+        "",
+        _("RECEIPT - booking %(ref)s") % {"ref": booking.reference},
+        _("Date: %(when)s") % {"when": _when(timezone.now())},
+        _("Customer: %(name)s (%(phone)s)")
+        % {"name": booking.customer.full_name or booking.customer.user.full_name or "-", "phone": booking.customer.user.phone},
+        "",
+        _summary(booking),
+        "",
+        _("Payments received:"),
+    ]
+    paid = booking.payments.filter(status=Payment.Status.SUCCEEDED).order_by("received_at", "pk")
+    for p in paid:
+        lines.append(
+            "  "
+            + _("%(date)s  %(kind)s - %(method)s  %(amount)s")
+            % {
+                "date": _when(p.received_at or p.created_at),
+                "kind": p.get_kind_display(),
+                "method": p.get_method_display(),
+                "amount": _rs(p.amount_cents),
+            }
+        )
+    if not paid:
+        lines.append("  -")
+    return "\n".join(lines)
+
+
 # --- Customer -------------------------------------------------------------------
 
 
@@ -98,11 +134,11 @@ def booking_confirmed(booking):
         lambda: _("%(company)s: booking %(ref)s is confirmed. Pickup %(when)s.")
         % {"company": company, "ref": booking.reference, "when": _when(booking.start_at)},
         lambda: _("[%(company)s] Booking %(ref)s confirmed") % {"company": company, "ref": booking.reference},
-        lambda: _("Your booking is confirmed.")
+        lambda: _("Your booking is confirmed. Here is your receipt.")
         + "\n\n"
-        + _summary(booking)
+        + receipt(booking)
         + "\n\n"
-        + booking_url(booking, translation.get_language()),
+        + _("See your booking: %(url)s") % {"url": booking_url(booking, translation.get_language())},
     )
     _to_admins(
         booking,

@@ -7,7 +7,7 @@ from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext as _
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotAuthenticated, NotFound, ValidationError
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -18,7 +18,6 @@ from apps.accounts.serializers import CustomerSerializer
 from apps.core.views import ServiceErrors, TenantScopedViewSet, serve_private_file
 from apps.fleet.models import Vehicle
 from apps.fleet.serializers import check_upload
-from apps.payments import payhere
 from apps.payments.models import Payment
 
 from . import services
@@ -181,17 +180,6 @@ class CustomerBookingViewSet(
         return self._out(booking)
 
     @action(detail=True, methods=["post"])
-    def pay_online(self, request, reference=None):
-        """Start a PayHere payment. Returns the form the browser must post to PayHere."""
-        booking = self.get_object()
-        with ServiceErrors():
-            payment = services.start_online_payment(booking)
-        booking.refresh_from_db()
-        bs = BookingSettings.for_company(request.company)
-        form = payhere.checkout_form(payment, booking, bs, request.LANGUAGE_CODE)
-        return self._out(booking, payhere=form)
-
-    @action(detail=True, methods=["post"])
     def bank_slip(self, request, reference=None):
         booking = self.get_object()
         slip = request.FILES.get("slip")
@@ -221,6 +209,53 @@ class CustomerBookingViewSet(
         ser.is_valid(raise_exception=True)
         booking = self.get_object()
         submit_review(booking, **ser.validated_data)
+        return self._out(booking)
+
+
+# --- Guests (no login) ---------------------------------------------------------------
+
+
+class GuestBookingViewSet(CustomerBookingViewSet):
+    """A booking opened from its private link (?key=..., sent by SMS and shown to staff):
+    view it, upload the bank slip, cancel or review without logging in. Booking itself
+    needs a customer login (/my/bookings/)."""
+
+    permission_classes = [AllowAny]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        key = self.request.query_params.get("key", "")
+        company = _company(self.request)
+        if len(key) < 20:
+            return Booking.objects.none()
+        return (
+            Booking.objects.for_company(company)
+            .filter(guest_key=key)
+            .select_related("vehicle", "driver", "review", "customer__user")
+            .prefetch_related("payments", "vehicle__photos")
+        )
+
+    def list(self, request, *args, **kwargs):
+        raise NotFound()
+
+    def _out(self, booking, code=status.HTTP_200_OK, **extra):
+        booking = (
+            Booking.objects.select_related("vehicle", "driver", "review")
+            .prefetch_related("payments", "vehicle__photos")
+            .get(pk=booking.pk)
+        )
+        return Response({**self.get_serializer(booking).data, **extra}, status=code)
+
+    def create(self, request, *args, **kwargs):
+        raise NotAuthenticated(_("Please log in to book."))
+
+    @action(detail=True, methods=["post"])
+    def cancel(self, request, reference=None):
+        booking = self.get_object()
+        with ServiceErrors():
+            booking = services.request_cancel(
+                booking, user=booking.customer.user, reason=str(request.data.get("reason", ""))[:300]
+            )
         return self._out(booking)
 
 

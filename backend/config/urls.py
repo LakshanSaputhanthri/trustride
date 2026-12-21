@@ -11,7 +11,6 @@ from apps.bookings import urls as booking_urls
 from apps.companies.views import CurrentCompanyView
 from apps.fleet.urls import public_urlpatterns as fleet_public
 from apps.notifications.views import NotificationViewSet
-from apps.payments import views as payments
 from apps.drivers import urls as driver_urls
 from apps.feedback import urls as feedback_urls
 from apps.payroll import urls as payroll_urls
@@ -30,6 +29,10 @@ api = [
     path("auth/otp/request/", accounts.OTPRequestView.as_view()),
     path("auth/otp/verify/", accounts.OTPVerifyView.as_view()),
     path("auth/login/", accounts.PasswordLoginView.as_view()),
+    path("auth/site-login/", accounts.SiteLoginView.as_view()),
+    path("auth/signup/", accounts.SiteSignupView.as_view()),
+    path("auth/password-reset/", accounts.PasswordResetRequestView.as_view()),
+    path("auth/password-reset/confirm/", accounts.PasswordResetConfirmView.as_view()),
     path("auth/password/", accounts.PasswordChangeView.as_view()),
     path("auth/refresh/", TokenRefreshView.as_view()),
     path("auth/me/", accounts.MeView.as_view()),
@@ -47,8 +50,6 @@ api = [
     path("", include("apps.billing.urls")),
     path("my/", include(booking_urls.customer_urlpatterns)),
     path("", include(booking_urls.admin_urlpatterns)),
-    path("payments/payhere/notify/", payments.payhere_notify, name="payhere-notify"),
-    path("payments/payhere/simulate/<str:order_id>/", payments.payhere_simulate),
     path("fleet/", include("apps.fleet.urls")),
     path("", include(notifications.urls)),
 ]

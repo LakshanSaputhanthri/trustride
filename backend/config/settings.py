@@ -134,7 +134,7 @@ REST_FRAMEWORK = {
         "rest_framework.filters.OrderingFilter",
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
-    "DEFAULT_THROTTLE_RATES": {"otp_request": "5/hour", "otp_verify": "20/hour", "password_login": "20/hour"},
+    "DEFAULT_THROTTLE_RATES": {"otp_request": "5/hour", "otp_verify": "20/hour", "password_login": "20/hour", "signup": "10/hour", "password_reset": "10/hour"},
     # How many proxies (load balancer, the Next.js /bff bridge) sit in front of Django
     # and append to X-Forwarded-For. Throttles key on the client address they report.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=1),
@@ -174,6 +174,8 @@ OTP_FIXED_CODE = env("OTP_FIXED_CODE", default="000000") if DEBUG and SMS_BACKEN
 DEV_SUPERADMIN_LOGIN = env("DEV_SUPERADMIN_LOGIN", default="superadmin") if DEBUG else ""
 DEV_SUPERADMIN_PHONE = env("DEV_SUPERADMIN_PHONE", default="+94770000000")
 DEV_SUPERADMIN_PASSWORD = env("DEV_SUPERADMIN_PASSWORD", default="") if DEBUG else ""
+# Password for the sample staff and drivers made by `manage.py seed_demo` (DEBUG only).
+DEMO_PASSWORD = env("DEMO_PASSWORD", default="demo12345") if DEBUG else ""
 NOTIFYLK_USER_ID = env("NOTIFYLK_USER_ID", default="")
 NOTIFYLK_API_KEY = env("NOTIFYLK_API_KEY", default="")
 NOTIFYLK_SENDER_ID = env("NOTIFYLK_SENDER_ID", default="NotifyDEMO")
@@ -189,11 +191,9 @@ DOCUMENT_ALERT_DAYS = [30, 14, 7, 1]
 SERVICE_DUE_SOON_KM = 500
 SERVICE_DUE_SOON_DAYS = 14
 
-# --- Public URLs (used in emails, SMS and payment-gateway callbacks) ---
+# --- Public URLs (used in emails and SMS) ---
 # Company websites: SITE_URL_TEMPLATE.format(slug="abc") -> http://abc.localhost:3000
 SITE_URL_TEMPLATE = env("SITE_URL_TEMPLATE", default="http://{slug}.localhost:3000")
-# Where payment gateways can reach this API (must be public for PayHere notifications).
-API_PUBLIC_URL = env("API_PUBLIC_URL", default="http://localhost:8000")
 
 # --- Celery ---
 CELERY_BROKER_URL = env("REDIS_URL", default="redis://localhost:6379/0")

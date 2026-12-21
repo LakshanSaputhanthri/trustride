@@ -40,6 +40,53 @@ class EmailLoginSerializer(serializers.Serializer):
         return value.strip().lower()
 
 
+def _check_new_password(value, user=None):
+    try:
+        validate_password(value, user)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(exc.messages) from exc
+    return value
+
+
+class CustomerSignupSerializer(serializers.Serializer):
+    """Customer sign-up on a company website. The mobile is checked once with an SMS code
+    (from /auth/otp/request/), so nobody can claim someone else's number and its bookings."""
+
+    full_name = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    phone = PhoneField()
+    code = serializers.RegexField(r"^\d{4,8}$")
+    password = serializers.CharField(trim_whitespace=False)
+
+    def validate_full_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError(_("Please enter your name."))
+        return value
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError(_("An account with this email already exists. Please log in."))
+        return value
+
+    def validate_password(self, value):
+        return _check_new_password(value)
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(trim_whitespace=False)
+
+
 class PasswordChangeSerializer(serializers.Serializer):
     current_password = serializers.CharField(trim_whitespace=False)
     new_password = serializers.CharField(trim_whitespace=False)
@@ -50,11 +97,7 @@ class PasswordChangeSerializer(serializers.Serializer):
         return value
 
     def validate_new_password(self, value):
-        try:
-            validate_password(value, self.context["request"].user)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
-        return value
+        return _check_new_password(value, self.context["request"].user)
 
 
 class MembershipSerializer(serializers.ModelSerializer):

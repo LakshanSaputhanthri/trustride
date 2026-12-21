@@ -3,6 +3,10 @@ import { type Dictionary, fill } from "@/lib/i18n";
 import { pick, whatsappLink } from "@/lib/site-theme";
 
 import { SiteIcon } from "./icons";
+import { ReviewCarousel } from "./review-carousel";
+import { Stars } from "./stars";
+
+export { Stars };
 import { VehicleCard } from "./vehicle-card";
 
 type Props = { site: PublicSite; lang: string; t: Dictionary };
@@ -168,15 +172,6 @@ export function HighlightsSection({ site, lang, t }: Props) {
   );
 }
 
-export function Stars({ rating, className = "" }: { rating: number; className?: string }) {
-  return (
-    <span className={`brand-text tracking-tight ${className}`} aria-label={`${rating}/5`}>
-      {"★".repeat(Math.round(rating))}
-      <span className="text-zinc-300">{"★".repeat(5 - Math.round(rating))}</span>
-    </span>
-  );
-}
-
 export function ReviewsSection({ reviews, t }: { reviews: PublicReviews; t: Dictionary }) {
   if (reviews.count === 0) return null;
   return (
@@ -190,22 +185,7 @@ export function ReviewsSection({ reviews, t }: { reviews: PublicReviews; t: Dict
           </p>
         )}
       </div>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {reviews.results.map((r) => (
-          <figure key={r.id} className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-5">
-            <Stars rating={r.rating} />
-            {r.comment && <blockquote className="whitespace-pre-line text-zinc-700">“{r.comment}”</blockquote>}
-            <figcaption className="mt-auto text-sm text-zinc-500">
-              {r.name || t.site.customer} · {r.vehicle}
-            </figcaption>
-            {r.reply && (
-              <p className="rounded-lg bg-zinc-50 p-3 text-sm text-zinc-600">
-                <span className="font-medium">{t.site.replyFrom}</span> {r.reply}
-              </p>
-            )}
-          </figure>
-        ))}
-      </div>
+      <ReviewCarousel reviews={reviews.results} t={t} />
     </section>
   );
 }

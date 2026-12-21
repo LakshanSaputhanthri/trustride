@@ -78,6 +78,9 @@ makemigrations: ## Create new migrations from model changes
 superuser: ## Create another platform admin for /super/ (local)
 	$(UV) python manage.py createsuperuser
 
+seed: ## Add sample data (make seed c=j-k for an existing company; add reset=1 to replace it)
+	cd backend && uv run python manage.py seed_demo $(if $(c),--company $(c)) $(if $(reset),--reset)
+
 shell: ## Django shell (local)
 	$(UV) python manage.py shell
 
@@ -123,6 +126,12 @@ migrate-docker: ## Apply migrations in the api container
 
 superuser-docker: ## Create another platform admin in the api container
 	$(COMPOSE) exec api python manage.py createsuperuser
+
+unseed: ## Remove the sample data again (make unseed c=j-k)
+	cd backend && uv run python manage.py seed_demo --remove $(if $(c),--company $(c))
+
+seed-docker: ## Add sample data in the api container (c=<slug>, reset=1 as for seed)
+	docker compose exec api python manage.py seed_demo $(if $(c),--company $(c)) $(if $(reset),--reset)
 
 shell-docker: ## Django shell in the api container
 	$(COMPOSE) exec api python manage.py shell

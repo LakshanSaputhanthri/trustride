@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -24,7 +25,6 @@ type QuoteResponse = { quote: Quote; available: boolean; bookable: boolean; with
 export function BookingWidget({ vehicle, lang, t }: { vehicle: PublicVehicle; lang: string; t: Dictionary }) {
   const b = t.booking;
   const router = useRouter();
-  const pathname = usePathname();
   const params = useSearchParams();
   const [start, setStart] = useState(params.get("start") ?? "");
   const [end, setEnd] = useState(params.get("end") ?? "");
@@ -34,6 +34,19 @@ export function BookingWidget({ vehicle, lang, t }: { vehicle: PublicVehicle; la
   const [quote, setQuote] = useState<{ key: string; data: QuoteResponse } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const pathname = usePathname();
+  // Booking needs a customer login: undefined = checking.
+  const [loggedIn, setLoggedIn] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    bff("/auth/me/").then(
+      () => !cancelled && setLoggedIn(true),
+      () => !cancelled && setLoggedIn(false),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const key = start && end ? `${start}|${end}|${withDriver}` : null;
 
@@ -61,23 +74,20 @@ export function BookingWidget({ vehicle, lang, t }: { vehicle: PublicVehicle; la
   async function submit() {
     setBusy(true);
     setError(null);
+    const details = {
+      vehicle: vehicle.id,
+      start_at: localInputToIso(start),
+      end_at: localInputToIso(end),
+      with_driver: withDriver,
+      pickup_location: pickup,
+      customer_note: note,
+    };
     try {
-      const booking = await bff<{ reference: string }>("/my/bookings/", {
-        body: {
-          vehicle: vehicle.id,
-          start_at: localInputToIso(start),
-          end_at: localInputToIso(end),
-          with_driver: withDriver,
-          pickup_location: pickup,
-          customer_note: note,
-        },
-        locale: lang,
-      });
+      const booking = await bff<{ reference: string }>("/my/bookings/", { body: details, locale: lang });
       router.push(`/${lang}/my/bookings/${booking.reference}`);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-        const back = `${pathname.replace(/^\/site\/[^/]+/, "")}?${new URLSearchParams({ start, end, driver: withDriver ? "1" : "0", pickup })}`;
-        router.push(`/${lang}/login?next=${encodeURIComponent(back)}`);
+        setLoggedIn(false);
         return;
       }
       const r = apiErrors(err, t.auth.genericError);
@@ -86,6 +96,9 @@ export function BookingWidget({ vehicle, lang, t }: { vehicle: PublicVehicle; la
       setBusy(false);
     }
   }
+
+  // Where login/sign-up return to: this vehicle, with the dates already filled in.
+  const back = `${pathname.replace(/^\/site\/[^/]+/, "")}?${new URLSearchParams({ start, end, driver: withDriver ? "1" : "0", pickup })}`;
 
   const problem = current && !current.bookable ? Object.values(current.problems)[0] ?? b.notAvailable : null;
 
@@ -109,6 +122,20 @@ export function BookingWidget({ vehicle, lang, t }: { vehicle: PublicVehicle; la
       <Field label={b.note}>
         <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
+
+      {loggedIn === false && (
+        <div className="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3 text-sm">
+          <p className="font-medium">{t.account.loginToBook}</p>
+          <div className="flex flex-wrap gap-3">
+            <Link href={`/${lang}/login?next=${encodeURIComponent(back)}`} className="brand-bg rounded-lg px-4 py-2 font-medium">
+              {t.auth.logIn}
+            </Link>
+            <Link href={`/${lang}/signup?next=${encodeURIComponent(back)}`} className="rounded-lg border border-zinc-300 bg-white px-4 py-2 font-medium">
+              {t.account.signUp}
+            </Link>
+          </div>
+        </div>
+      )}
 
       {key && !current && <p className="text-sm text-zinc-500">{b.checking}</p>}
       {q && (
@@ -140,7 +167,11 @@ export function BookingWidget({ vehicle, lang, t }: { vehicle: PublicVehicle; la
       )}
       {problem && <Alert>{problem}</Alert>}
       {error && <Alert>{error}</Alert>}
-      <Button tone="brand" disabled={!current?.bookable || busy} onClick={() => void submit()}>
+      <Button
+        tone="brand"
+        disabled={!current?.bookable || busy || !loggedIn}
+        onClick={() => void submit()}
+      >
         {b.continue}
       </Button>
     </div>

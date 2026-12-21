@@ -1,15 +1,18 @@
 """Bookings.
 
-Lifecycle:
-    DRAFT ─checkout→ PENDING_PAYMENT ─PayHere paid──────────────┐
-      ↑                   └─bank slip→ PAYMENT_REVIEW ─approved─┤
-      └──── slip rejected / hold expired ──┘                    ↓
-                          with driver: PENDING_APPROVAL ─driver assigned→ CONFIRMED
-                          without driver: ──────────────────────────────→ CONFIRMED
+Lifecycle (customers pay the advance by bank transfer and upload the slip; there is
+no online card payment):
+    DRAFT ─bank slip→ PAYMENT_REVIEW ─slip approved─┐
+      ↑                  └─ slip rejected ─→ DRAFT    ↓
+      │      with driver: PENDING_APPROVAL ─driver assigned→ CONFIRMED
+      │      without driver: ────────────────────────────→ CONFIRMED
+    Staff can also "hold" a draft (PENDING_PAYMENT) for payment_hold_minutes while they
+    wait for the advance; when the hold runs out it goes back to DRAFT.
     CONFIRMED ─handover→ ONGOING ─return→ COMPLETED
     Any state before ONGOING → CANCELLED (unpaid: by the customer; once paid, the
-    customer only asks to cancel, which frees the vehicle, and staff cancel it).  Unpaid website drafts → EXPIRED after a few
-    minutes (draft_expiry_minutes); any draft → EXPIRED once its pickup time passes.
+    customer only asks to cancel, which frees the vehicle, and staff cancel it).
+    Unpaid website drafts → EXPIRED after draft_expiry_minutes; any draft → EXPIRED
+    once its pickup time passes.
 
 Double booking is impossible: while `blocks_vehicle` is true the database refuses any
 overlapping booking for the same vehicle (and the same driver).
@@ -40,7 +43,7 @@ class BookingSettings(TimeStampedModel):
     )
     min_advance_cents = models.PositiveBigIntegerField(default=0)
     payment_hold_minutes = models.PositiveSmallIntegerField(
-        default=20, help_text=_("How long the vehicle is held while the customer pays online")
+        default=20, help_text=_("How long a vehicle held by the office stays reserved while waiting for the advance")
     )
     bank_slip_hold_hours = models.PositiveSmallIntegerField(
         default=24, help_text=_("How long the vehicle is held while a bank slip is checked")
@@ -50,8 +53,8 @@ class BookingSettings(TimeStampedModel):
         validators=[MinValueValidator(1)],
         help_text=_("A website booking that isn't paid for this long is expired, so it can't hold up the customer's choice"),
     )
-    free_cancellation_hours = models.PositiveSmallIntegerField(
-        default=48, help_text=_("Advance is refundable if cancelled this long before pickup")
+    free_cancellation_days = models.PositiveSmallIntegerField(
+        default=2, help_text=_("Advance is refundable if cancelled at least this many days before pickup")
     )
     min_lead_hours = models.PositiveSmallIntegerField(
         default=2, help_text=_("Earliest pickup, in hours from now, for website bookings")
@@ -59,10 +62,6 @@ class BookingSettings(TimeStampedModel):
     bank_transfer_details = models.TextField(
         blank=True, help_text=_("Account details shown to customers who pay by bank transfer")
     )
-    payhere_enabled = models.BooleanField(default=False)
-    payhere_sandbox = models.BooleanField(default=True)
-    payhere_merchant_id = models.CharField(max_length=30, blank=True)
-    payhere_merchant_secret = models.CharField(max_length=200, blank=True)
 
     class Meta:
         verbose_name_plural = "booking settings"
@@ -75,14 +74,15 @@ class BookingSettings(TimeStampedModel):
         obj, _ = cls.objects.get_or_create(company=company)
         return obj
 
-    @property
-    def payhere_ready(self) -> bool:
-        return self.payhere_enabled and bool(self.payhere_merchant_id and self.payhere_merchant_secret)
 
 
 class TsTzRange(Func):
     function = "TSTZRANGE"
     output_field = DateTimeRangeField()
+
+
+def new_link_key() -> str:
+    return secrets.token_urlsafe(32)
 
 
 def new_reference() -> str:
@@ -123,6 +123,9 @@ class Booking(TenantScopedModel):
     )
 
     reference = models.CharField(max_length=12, unique=True, default=new_reference, editable=False)
+    # Secret in the customer's private link to this booking. Customers don't log in on
+    # the website: this link (sent by SMS) is how they open, pay or cancel a booking.
+    guest_key = models.CharField(max_length=64, default=new_link_key, editable=False, db_index=True)
     customer = models.ForeignKey(
         "accounts.Customer", on_delete=models.PROTECT, related_name="bookings"
     )

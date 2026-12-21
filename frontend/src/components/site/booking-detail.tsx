@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 
 import { Alert, apiErrors, Badge, Button, Card, Field, Input, Loading } from "@/components/admin/ui";
 import { ApiError, type PublicBookingSettings } from "@/lib/api";
@@ -13,40 +13,48 @@ import { fill, type Dictionary } from "@/lib/i18n";
 import { Stars } from "./home-sections";
 import { STATUS_TONE, type CustomerBooking } from "./types";
 
-const DEV_PAYMENTS = process.env.NEXT_PUBLIC_DEV_PAYMENTS === "1";
-type PayHereForm = { action: string; fields: Record<string, string> };
-
-export function BookingDetail({ reference, lang, t }: { reference: string; lang: string; t: Dictionary }) {
+export function BookingDetail({
+  reference,
+  lang,
+  t,
+  guestKey,
+}: {
+  reference: string;
+  lang: string;
+  t: Dictionary;
+  /** The secret key from the booking's private link (SMS). Without it, the logged-in customer's booking. */
+  guestKey?: string;
+}) {
   const b = t.booking;
-  const params = useSearchParams();
   const router = useRouter();
+  const api = (action = "") =>
+    guestKey !== undefined
+      ? `/public/bookings/${reference}/${action}?key=${encodeURIComponent(guestKey)}`
+      : `/my/bookings/${reference}/${action}`;
   const [booking, setBooking] = useState<CustomerBooking | null>(null);
   const [settings, setSettings] = useState<PublicBookingSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(params.get("payment") === "cancelled" ? b.paymentCancelled : null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [needProfile, setNeedProfile] = useState(false);
-  const [devOrder, setDevOrder] = useState<string | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const [payForm, setPayForm] = useState<PayHereForm | null>(null);
 
   const onLoadError = useCallback(
     (err: unknown) => {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      if (guestKey === undefined && err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         router.replace(`/${lang}/login?next=${encodeURIComponent(`/${lang}/my/bookings/${reference}`)}`);
-      } else setError(t.auth.genericError);
+      } else setError(guestKey !== undefined ? t.booking.linkInvalid : t.auth.genericError);
     },
-    [router, lang, reference, t.auth.genericError],
+    [guestKey, router, lang, reference, t.booking.linkInvalid, t.auth.genericError],
   );
 
   const load = useCallback(
-    () => bff<CustomerBooking>(`/my/bookings/${reference}/`, { locale: lang }).then(setBooking, onLoadError),
-    [reference, lang, onLoadError],
+    () => bff<CustomerBooking>(api(), { locale: lang }).then(setBooking, onLoadError),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- api() only depends on reference and guestKey
+    [reference, guestKey, lang, onLoadError],
   );
 
   useEffect(() => {
     let cancelled = false;
-    bff<CustomerBooking>(`/my/bookings/${reference}/`, { locale: lang }).then(
+    bff<CustomerBooking>(api(), { locale: lang }).then(
       (data) => !cancelled && setBooking(data),
       (err) => !cancelled && onLoadError(err),
     );
@@ -57,22 +65,8 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
     return () => {
       cancelled = true;
     };
-  }, [reference, lang, onLoadError]);
-
-  // Back from PayHere: the payment is confirmed server-to-server, so poll briefly
-  // while the booking still waits for it.
-  const returning = params.get("payment") === "return";
-  const waiting = returning && booking?.status === "pending_payment";
-  useEffect(() => {
-    if (!waiting) return;
-    let tries = 0;
-    const id = setInterval(() => {
-      tries += 1;
-      if (tries > 20) clearInterval(id);
-      else void load();
-    }, 3000);
-    return () => clearInterval(id);
-  }, [waiting, load]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- api() only depends on reference and guestKey
+  }, [reference, guestKey, lang, onLoadError]);
 
   // Unpaid draft: count down to its expiry; at zero, stop offering payment and reload.
   const expiresAt = booking?.status === "draft" ? booking.draft_expires_at : null;
@@ -88,10 +82,19 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
     if (draftExpired) void load();
   }, [draftExpired, load]);
 
-  // Submit the PayHere form once it is rendered.
+  // While the company still has to act (check the slip, confirm), refresh now and then,
+  // so the page turns to "confirmed" by itself.
+  const waiting = !!booking && ["draft", "pending_payment", "payment_review", "pending_approval"].includes(booking.status);
   useEffect(() => {
-    if (payForm) formRef.current?.submit();
-  }, [payForm]);
+    if (!waiting) return;
+    const id = setInterval(() => void load(), 15000);
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [waiting, load]);
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -101,47 +104,24 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
       await fn();
     } catch (err) {
       const r = apiErrors(err, t.auth.genericError);
-      if (r.fields.email) setNeedProfile(true);
       setError(Object.values(r.fields)[0] ?? r.general);
     } finally {
       setBusy(false);
     }
   }
 
-  const payOnline = () =>
-    run(async () => {
-      const res = await bff<CustomerBooking & { payhere: PayHereForm }>(`/my/bookings/${reference}/pay_online/`, {
-        method: "POST",
-        locale: lang,
-      });
-      setBooking(res);
-      if (DEV_PAYMENTS) setDevOrder(res.payhere.fields.order_id);
-      else {
-        setNotice(b.redirecting);
-        setPayForm(res.payhere);
-      }
-    });
-
-  const simulate = () =>
-    run(async () => {
-      await bff(`/payments/payhere/simulate/${devOrder}/`, { method: "POST" });
-      setDevOrder(null);
-      await load();
-    });
-
   const uploadSlip = (file: File) =>
     run(async () => {
       const fd = new FormData();
       fd.set("slip", file);
-      setBooking(await bff<CustomerBooking>(`/my/bookings/${reference}/bank_slip/`, { body: fd, locale: lang }));
-      setNotice(b.slipUploaded);
+      setBooking(await bff<CustomerBooking>(api("bank_slip/"), { body: fd, locale: lang }));
     });
 
   // Once money is in, cancelling only sends a request: staff finish it.
   const asRequest = !!booking && (booking.paid_cents > 0 || !["draft", "pending_payment"].includes(booking.status));
   const cancel = () => {
     if (!window.confirm(asRequest ? b.requestCancelConfirm : b.cancelConfirm)) return;
-    void run(async () => setBooking(await bff<CustomerBooking>(`/my/bookings/${reference}/cancel/`, { method: "POST", locale: lang })));
+    void run(async () => setBooking(await bff<CustomerBooking>(api("cancel/"), { method: "POST", locale: lang })));
   };
 
   if (error && !booking) return <Alert>{error}</Alert>;
@@ -152,14 +132,21 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
 
   return (
     <div className="flex w-full max-w-3xl flex-col gap-5">
-      <Link href={`/${lang}/my/bookings`} className="text-sm text-zinc-500 hover:underline">
-        ← {t.site.myBookings}
-      </Link>
+      {guestKey !== undefined ? (
+        <p className="rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-600 print:hidden">{b.guestLinkHint}</p>
+      ) : (
+        <Link href={`/${lang}/my/bookings`} className="text-sm text-zinc-500 hover:underline print:hidden">
+          ← {t.site.myBookings}
+        </Link>
+      )}
+      <p className="hidden text-sm text-zinc-500 print:block">
+        {b.receiptTitle} · {formatDateTime(new Date().toISOString(), lang)}
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{fill(b.reference, { ref: booking.reference })}</h1>
         <Badge tone={STATUS_TONE[booking.status]}>{status}</Badge>
       </div>
-      {returning && booking.status === "pending_payment" && <Alert tone="green">{b.checkingPayment}</Alert>}
+      {!booking.cancel_requested_at && <StatusBanner booking={booking} t={t} lang={lang} />}
       {notice && <Alert tone="green">{notice}</Alert>}
       {error && <Alert>{error}</Alert>}
 
@@ -230,7 +217,7 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
       )}
 
       {booking.can_pay && settings && !draftExpired && (
-        <Card title={b.payTitle}>
+        <Card title={b.payTitle} className="print:hidden">
           {msLeft !== null && msLeft > 0 && (
             <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800" role="timer" aria-live="off">
               {fill(b.draftTimer, {
@@ -243,45 +230,43 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
           {booking.hold_until && booking.status === "pending_payment" && (
             <p className="mb-4 text-sm text-amber-700">{fill(b.holdUntil, { time: formatDateTime(booking.hold_until, lang) })}</p>
           )}
-          {needProfile && <ProfileForm t={t} lang={lang} onSaved={() => setNeedProfile(false)} />}
-          <div className="grid gap-4 md:grid-cols-2">
-            {settings.payhere_enabled && (
-              <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4">
-                <Button tone="brand" disabled={busy} onClick={() => void payOnline()}>
-                  {b.payOnline}
-                </Button>
-                {devOrder && (
-                  <Button tone="secondary" disabled={busy} onClick={() => void simulate()}>
-                    {b.simulate}
-                  </Button>
-                )}
-              </div>
-            )}
-            {settings.bank_transfer_details && (
-              <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 text-sm">
-                <p className="font-medium">{b.payBank}</p>
+          <div className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 text-sm">
+            <p className="font-medium">{b.payBank}</p>
+            {settings.bank_transfer_details ? (
+              <>
                 <p>{fill(b.bankDetails, { amount: formatLKR(due) })}</p>
                 <pre className="whitespace-pre-wrap rounded bg-zinc-50 p-2 font-sans">{settings.bank_transfer_details}</pre>
-                <Field label={b.uploadSlip} hint={b.slipHint}>
-                  <Input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,application/pdf"
-                    disabled={busy}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) void uploadSlip(file);
-                      e.target.value = "";
-                    }}
-                  />
-                </Field>
-              </div>
+              </>
+            ) : (
+              <p className="text-zinc-600">{b.payContactUs}</p>
             )}
+            <Field label={b.uploadSlip} hint={b.slipHint}>
+              <Input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void uploadSlip(file);
+                  e.target.value = "";
+                }}
+              />
+            </Field>
           </div>
         </Card>
       )}
 
       {booking.payments.length > 0 && (
-        <Card title={b.payments}>
+        <Card
+          title={b.payments}
+          actions={
+            booking.paid_cents > 0 && (
+              <button type="button" className="text-sm font-medium underline print:hidden" onClick={() => window.print()}>
+                {b.printReceipt}
+              </button>
+            )
+          }
+        >
           <ul className="divide-y divide-zinc-100 text-sm">
             {booking.payments.map((p) => (
               <li key={p.id} className="flex justify-between gap-3 py-2">
@@ -299,7 +284,7 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
         </Card>
       )}
 
-      {(booking.can_review || booking.review) && <ReviewCard booking={booking} t={t} lang={lang} onSaved={setBooking} />}
+      {(booking.can_review || booking.review) && <ReviewCard booking={booking} path={api("review/")} t={t} lang={lang} onSaved={setBooking} />}
 
       {booking.cancel_requested_at && !["cancelled", "expired"].includes(booking.status) && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -309,60 +294,45 @@ export function BookingDetail({ reference, lang, t }: { reference: string; lang:
       )}
 
       {booking.can_cancel && (
-        <div className="flex flex-col items-start gap-1">
+        <div className="flex flex-col items-start gap-1 print:hidden">
           <Button tone="danger" disabled={busy} onClick={cancel}>
             {asRequest ? b.requestCancel : b.cancel}
           </Button>
-          {settings && <p className="text-xs text-zinc-500">{fill(b.cancelPolicy, { hours: settings.free_cancellation_hours })}</p>}
+          {settings && <p className="text-xs text-zinc-500">{fill(b.cancelPolicy, { days: settings.free_cancellation_days })}</p>}
         </div>
       )}
 
-      {payForm && (
-        <form ref={formRef} method="post" action={payForm.action} className="hidden">
-          {Object.entries(payForm.fields).map(([k, v]) => (
-            <input key={k} type="hidden" name={k} value={v} />
-          ))}
-        </form>
-      )}
     </div>
   );
 }
 
-function ProfileForm({ t, lang, onSaved }: { t: Dictionary; lang: string; onSaved: () => void }) {
-  const [error, setError] = useState<string | null>(null);
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    try {
-      await bff("/my/profile/", { method: "PATCH", body: { full_name: fd.get("full_name"), email: fd.get("email") }, locale: lang });
-      onSaved();
-    } catch (err) {
-      const r = apiErrors(err, t.auth.genericError);
-      setError(Object.values(r.fields)[0] ?? r.general);
-    }
-  }
-  return (
-    <form onSubmit={submit} className="mb-4 flex flex-wrap items-end gap-3 rounded-lg bg-amber-50 p-3">
-      <p className="w-full text-sm">{t.booking.profileNeeded}</p>
-      <Field label={t.booking.fullName}>
-        <Input name="full_name" required />
-      </Field>
-      <Field label={t.booking.email}>
-        <Input name="email" type="email" required />
-      </Field>
-      <Button tone="brand" type="submit">{t.booking.save}</Button>
-      {error && <p className="w-full text-sm text-red-600">{error}</p>}
-    </form>
-  );
+/** What happens next, in plain words, for the booking's current state. */
+function StatusBanner({ booking, t, lang }: { booking: CustomerBooking; t: Dictionary; lang: string }) {
+  const b = t.booking;
+  const when = formatDateTime(booking.start_at, lang);
+  if (booking.status === "confirmed")
+    return (
+      <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-green-800">
+        <p className="font-semibold">✓ {b.confirmedTitle}</p>
+        <p className="text-sm">{fill(b.confirmedText, { time: when })}</p>
+      </div>
+    );
+  if (booking.status === "payment_review")
+    return <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">{b.slipUploaded}</p>;
+  if (booking.status === "pending_approval")
+    return <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">{b.awaitingApproval}</p>;
+  return null;
 }
 
 function ReviewCard({
   booking,
+  path,
   t,
   lang,
   onSaved,
 }: {
   booking: CustomerBooking;
+  path: string;
   t: Dictionary;
   lang: string;
   onSaved: (b: CustomerBooking) => void;
@@ -378,7 +348,7 @@ function ReviewCard({
     setBusy(true);
     setError(null);
     try {
-      const res = await bff<CustomerBooking>(`/my/bookings/${booking.reference}/review/`, {
+      const res = await bff<CustomerBooking>(path, {
         method: "POST",
         body: { rating, comment },
         locale: lang,
@@ -408,7 +378,7 @@ function ReviewCard({
     );
   }
   return (
-    <Card title={b.rateTitle}>
+    <Card title={b.rateTitle} className="print:hidden">
       <p className="mb-3 text-sm text-zinc-600">{b.rateHint}</p>
       <div className="mb-3 flex gap-1" role="radiogroup" aria-label={b.rateTitle}>
         {[1, 2, 3, 4, 5].map((n) => (

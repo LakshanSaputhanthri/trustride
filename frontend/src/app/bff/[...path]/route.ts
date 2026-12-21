@@ -16,7 +16,7 @@ const API = process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "
 const ACCESS = "tr_access";
 const REFRESH = "tr_refresh";
 const SECURE = process.env.NODE_ENV === "production";
-const TOKEN_ROUTES = new Set(["auth/otp/verify/", "auth/login/"]);
+const TOKEN_ROUTES = new Set(["auth/login/", "auth/site-login/", "auth/signup/"]);
 
 function cookieOpts(maxAge: number) {
   return { httpOnly: true, secure: SECURE, sameSite: "lax" as const, path: "/", maxAge };

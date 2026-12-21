@@ -10,7 +10,6 @@ export type AdminPayment = {
   has_slip: boolean;
   slip_url: string | null;
   note: string;
-  gateway_ref: string;
   recorded_by_name: string | null;
   reviewed_by_name: string | null;
   reviewed_at: string | null;
@@ -61,6 +60,7 @@ export type AdminBooking = {
   cancel_reason: string;
   cancel_requested_at: string | null;
   cancel_request_reason: string;
+  customer_link: string;
   agreement_files: { id: number; name: string; url: string; uploaded_by_name: string | null; created_at: string }[];
   payments: AdminPayment[];
   created_at: string;

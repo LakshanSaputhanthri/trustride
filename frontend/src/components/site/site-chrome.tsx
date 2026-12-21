@@ -4,9 +4,9 @@ import type { PublicSite } from "@/lib/api";
 import type { Dictionary } from "@/lib/i18n";
 import { pick, whatsappLink } from "@/lib/site-theme";
 
+import { UserMenu } from "./user-menu";
 import { SiteIcon } from "./icons";
 import { LanguageLinks } from "./language-links";
-import { UserMenu } from "./user-menu";
 
 type Props = { site: PublicSite; lang: string; t: Dictionary };
 
@@ -42,7 +42,7 @@ export function SiteHeader({ site, lang, t }: Props) {
   // split: header in the brand colour; classic/minimal: white
   const tone = site.template === "split" ? "brand-bg" : "border-b border-zinc-200 bg-white";
   return (
-    <header className={tone}>
+    <header className={`${tone} print:hidden`}>
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
         <Brand site={site} lang={lang} />
         <NavLinks lang={lang} t={t} />
@@ -59,7 +59,7 @@ export function SiteFooter({ site, lang, t }: Props) {
   const c = site.company;
   const hours = pick(site, "opening_hours", lang);
   return (
-    <footer className={site.template === "minimal" ? "border-t border-zinc-200" : "brand-bg"}>
+    <footer className={`${site.template === "minimal" ? "border-t border-zinc-200" : "brand-bg"} print:hidden`}>
       <div className={`mx-auto grid max-w-6xl gap-6 px-6 pt-10 text-sm sm:grid-cols-3 ${site.whatsapp ? "pb-24" : "pb-10"}`}>
         <div className="flex flex-col gap-1">
           <p className="text-base font-semibold">{c.name}</p>

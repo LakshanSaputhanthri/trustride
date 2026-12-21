@@ -29,5 +29,4 @@ class BookingAdmin(ModelAdmin):
 
 @admin.register(BookingSettings)
 class BookingSettingsAdmin(ModelAdmin):
-    list_display = ["company", "advance_percent", "payhere_enabled", "payhere_sandbox"]
-    exclude = ["payhere_merchant_secret"]
+    list_display = ["company", "advance_percent", "payment_hold_minutes", "bank_slip_hold_hours"]

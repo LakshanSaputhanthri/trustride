@@ -13,14 +13,12 @@ from apps.bookings import services
 from apps.bookings.models import Booking, BookingSettings
 from apps.fleet.models import OdometerReading, Vehicle, VehicleDocument
 from apps.notifications.models import Notification
-from apps.payments import payhere
 from apps.payments.models import Payment
 
 pytestmark = pytest.mark.django_db
 
 MY = "/api/my/bookings/"
 ADMIN = "/api/bookings/"
-NOTIFY = "/api/payments/payhere/notify/"
 DAY = timedelta(days=1)
 
 
@@ -81,9 +79,6 @@ def commit(django_capture_on_commit_callbacks):
 @pytest.fixture
 def bs(company):
     s = BookingSettings.for_company(company)
-    s.payhere_enabled = True
-    s.payhere_merchant_id = "1211149"
-    s.payhere_merchant_secret = "test-secret"
     s.bank_transfer_details = "BOC 0012345678"
     s.save()
     return s
@@ -104,23 +99,18 @@ def draft(client, vehicle, start=3, days=2, **kw):
     return client.post(MY, body, format="json")
 
 
-def notify_payload(payment, bs, status_code="2", amount=None):
-    data = {
-        "merchant_id": bs.payhere_merchant_id,
-        "order_id": payment.order_id,
-        "payment_id": "320027150501",
-        "payhere_amount": amount or payhere.format_amount(payment.amount_cents),
-        "payhere_currency": "LKR",
-        "status_code": status_code,
-    }
-    data["md5sig"] = payhere.notification_signature(data, bs.payhere_merchant_secret)
-    return data
-
-
-def pay_online(client, ref):
-    res = client.post(f"{MY}{ref}/pay_online/")
+def hold(client, ref):
+    """Customer uploads a bank slip for the advance: the vehicle is held while staff check it."""
+    res = client.post(f"{MY}{ref}/bank_slip/", {"slip": slip()}, format="multipart")
     assert res.status_code == 200, res.data
-    return Payment.objects.get(order_id=res.data["payhere"]["fields"]["order_id"])
+    return Booking.objects.get(reference=ref).payments.get(status="review")
+
+
+def pay_advance(client, ref):
+    """Customer sends a bank slip and staff approve it."""
+    payment = hold(client, ref)
+    services.review_payment(payment, approve=True, user=None)
+    return payment
 
 
 # --- Pricing ----------------------------------------------------------------------
@@ -261,30 +251,16 @@ class TestDrafts:
         assert outsider.get(f"{ADMIN}{b.pk}/", HTTP_X_TENANT="xyz").status_code == 404
 
 
-# --- Online payment ------------------------------------------------------------------
+# --- Reserving and confirming -----------------------------------------------------
 
 
-class TestPayHere:
-    def test_checkout_holds_vehicle_and_returns_signed_form(self, cust, vehicle, bs):
-        ref = draft(cust, vehicle).data["reference"]
-        res = cust.post(f"{MY}{ref}/pay_online/")
-        assert res.status_code == 200, res.data
-        assert res.data["status"] == "pending_payment"
-        form = res.data["payhere"]
-        assert form["action"] == payhere.SANDBOX_URL
-        f = form["fields"]
-        assert f["amount"] == "4000.00" and f["currency"] == "LKR"
-        assert f["hash"] == payhere.checkout_hash("1211149", f["order_id"], "4000.00", "LKR", "test-secret")
-        assert f["notify_url"].endswith(NOTIFY)
-        b = Booking.objects.get()
-        assert b.blocks_vehicle and b.hold_until > timezone.now()
-
-    def test_second_customer_cannot_check_out_same_dates(self, company, cust, vehicle, bs):
+class TestReserve:
+    def test_second_customer_cannot_send_slip_for_same_dates(self, company, cust, vehicle, bs):
         other = customer_client(company, "+94771239999")
         ref1 = draft(cust, vehicle).data["reference"]
         ref2 = draft(other, vehicle, start=4).data["reference"]
-        pay_online(cust, ref1)
-        res = other.post(f"{MY}{ref2}/pay_online/")
+        hold(cust, ref1)
+        res = other.post(f"{MY}{ref2}/bank_slip/", {"slip": slip()}, format="multipart")
         assert res.status_code == 400 and "already booked" in str(res.data["vehicle"])
 
     def test_database_refuses_overlap(self, company, cust, vehicle, bs):
@@ -298,15 +274,13 @@ class TestPayHere:
 
     def test_back_to_back_bookings_allowed(self, company, cust, vehicle, bs):
         other = customer_client(company, "+94771239999")
-        pay_online(cust, draft(cust, vehicle, start=3, days=2).data["reference"])
-        pay_online(other, draft(other, vehicle, start=5, days=2).data["reference"])
+        hold(cust, draft(cust, vehicle, start=3, days=2).data["reference"])
+        hold(other, draft(other, vehicle, start=5, days=2).data["reference"])
 
-    def test_success_confirms_and_notifies(self, api, company, cust, vehicle, bs, sms, commit, owner):
+    def test_approved_slip_confirms_and_notifies(self, company, cust, vehicle, bs, sms, commit, owner):
         ref = draft(cust, vehicle).data["reference"]
-        payment = pay_online(cust, ref)
         with commit():
-            res = api.post(NOTIFY, notify_payload(payment, bs))
-        assert res.status_code == 200
+            pay_advance(cust, ref)
         b = Booking.objects.get()
         assert b.status == "confirmed" and b.blocks_vehicle and b.hold_until is None
         assert b.paid_cents() == 400000 and b.balance_cents() == 1200000
@@ -314,82 +288,63 @@ class TestPayHere:
         assert any("confirmed" in e.subject for e in mail.outbox if e.to == ["nimal@example.com"])
         assert Notification.objects.filter(recipient=owner.user, kind="booking_confirmed").exists()
 
-    def test_notification_is_idempotent(self, api, cust, vehicle, bs):
-        payment = pay_online(cust, draft(cust, vehicle).data["reference"])
-        api.post(NOTIFY, notify_payload(payment, bs))
-        api.post(NOTIFY, notify_payload(payment, bs))
-        assert Booking.objects.get().paid_cents() == 400000
-
-    def test_bad_signature_rejected(self, api, cust, vehicle, bs):
-        payment = pay_online(cust, draft(cust, vehicle).data["reference"])
-        data = notify_payload(payment, bs)
-        data["md5sig"] = "0" * 32
-        assert api.post(NOTIFY, data).status_code == 400
-        assert Booking.objects.get().status == "pending_payment"
-
-    def test_amount_mismatch_rejected(self, api, cust, vehicle, bs):
-        payment = pay_online(cust, draft(cust, vehicle).data["reference"])
-        assert api.post(NOTIFY, notify_payload(payment, bs, amount="1.00")).status_code == 400
-
-    def test_failed_payment(self, api, cust, vehicle, bs):
-        payment = pay_online(cust, draft(cust, vehicle).data["reference"])
-        api.post(NOTIFY, notify_payload(payment, bs, status_code="-2"))
-        payment.refresh_from_db()
-        assert payment.status == "failed"
-        assert Booking.objects.get().status == "pending_payment"
-
-    def test_driver_booking_waits_for_approval(self, api, cust, vehicle, bs, commit, owner, sms):
-        payment = pay_online(cust, draft(cust, vehicle, with_driver=True).data["reference"])
+    def test_driver_booking_waits_for_approval(self, cust, vehicle, bs, commit, owner, sms):
         with commit():
-            api.post(NOTIFY, notify_payload(payment, bs))
+            pay_advance(cust, draft(cust, vehicle, with_driver=True).data["reference"])
         assert Booking.objects.get().status == "pending_approval"
         assert Notification.objects.filter(recipient=owner.user, kind="booking_needs_approval").exists()
         assert not any("confirmed" in e.subject for e in mail.outbox)
 
-    def test_online_payment_needs_payhere_setup(self, cust, vehicle, bs):
-        bs.payhere_enabled = False
-        bs.save()
-        res = cust.post(f"{MY}{draft(cust, vehicle).data['reference']}/pay_online/")
-        assert res.status_code == 400 and "method" in res.data
-
-    def test_online_payment_needs_email(self, company, vehicle, bs):
-        c = customer_client(company, "+94771239999", email="")
-        res = c.post(f"{MY}{draft(c, vehicle).data['reference']}/pay_online/")
-        assert res.status_code == 400 and "email" in res.data
+    def test_no_online_payment(self, cust, vehicle, bs):
+        ref = draft(cust, vehicle).data["reference"]
+        assert cust.post(f"{MY}{ref}/pay_online/").status_code == 404
 
 
 class TestHolds:
-    def test_expired_hold_returns_to_draft_and_frees_vehicle(self, company, cust, vehicle, bs):
-        other = customer_client(company, "+94771239999")
-        ref = draft(cust, vehicle).data["reference"]
-        pay_online(cust, ref)
-        Booking.objects.update(hold_until=timezone.now() - timedelta(minutes=1))
-        # The other customer's checkout releases the stale hold itself
-        pay_online(other, draft(other, vehicle).data["reference"])
-        mine = Booking.objects.get(reference=ref)
-        assert mine.status == "draft" and not mine.blocks_vehicle
-        assert mine.payments.get().status == "cancelled"
+    def expire(self, ref):
+        Booking.objects.filter(reference=ref).update(hold_until=timezone.now() - timedelta(minutes=1))
 
-    def test_payment_after_hold_lost_flags_booking(self, api, company, cust, vehicle, bs, commit, owner):
+    def test_unchecked_slip_stops_holding_when_time_runs_out(self, company, cust, vehicle, bs):
         other = customer_client(company, "+94771239999")
         ref = draft(cust, vehicle).data["reference"]
-        late_payment = pay_online(cust, ref)
-        Booking.objects.update(hold_until=timezone.now() - timedelta(minutes=1))
-        pay_online(other, draft(other, vehicle).data["reference"])
+        hold(cust, ref)
+        self.expire(ref)
+        # The other customer's slip releases the stale hold itself
+        hold(other, draft(other, vehicle).data["reference"])
+        mine = Booking.objects.get(reference=ref)
+        assert mine.status == "payment_review" and not mine.blocks_vehicle and mine.needs_attention
+
+    def test_approval_after_vehicle_taken_flags_booking(self, company, cust, vehicle, bs, commit, owner):
+        other = customer_client(company, "+94771239999")
+        ref = draft(cust, vehicle).data["reference"]
+        late = hold(cust, ref)
+        self.expire(ref)
+        hold(other, draft(other, vehicle).data["reference"])
         with commit():
-            api.post(NOTIFY, notify_payload(late_payment, bs))
+            services.review_payment(late, approve=True, user=None)
         mine = Booking.objects.get(reference=ref)
         assert mine.needs_attention and mine.status == "pending_approval"
         assert not mine.blocks_vehicle
         assert Notification.objects.filter(recipient=owner.user, kind="booking_attention", level="danger").exists()
 
-    def test_payment_after_hold_expired_but_still_free_confirms(self, api, cust, vehicle, bs):
-        payment = pay_online(cust, draft(cust, vehicle).data["reference"])
-        Booking.objects.update(hold_until=timezone.now() - timedelta(minutes=1))
+    def test_approval_after_hold_expired_but_still_free_confirms(self, cust, vehicle, bs):
+        ref = draft(cust, vehicle).data["reference"]
+        payment = hold(cust, ref)
+        self.expire(ref)
         services.release_expired_holds()
-        api.post(NOTIFY, notify_payload(payment, bs))
+        services.review_payment(payment, approve=True, user=None)
         b = Booking.objects.get()
         assert b.status == "confirmed" and b.blocks_vehicle
+
+    def test_office_hold_returns_to_draft(self, owner, cust, vehicle, bs):
+        draft(cust, vehicle)
+        b = Booking.objects.get()
+        res = owner.post(f"{ADMIN}{b.pk}/hold/")
+        assert res.status_code == 200 and res.data["status"] == "pending_payment"
+        self.expire(b.reference)
+        services.release_expired_holds()
+        b.refresh_from_db()
+        assert b.status == "draft" and not b.blocks_vehicle
 
 
 # --- Bank slip ------------------------------------------------------------------
@@ -500,8 +455,7 @@ class TestStaffFlow:
     def test_trip_with_extra_km(self, cust, owner, vehicle, bs, sms, commit):
         vehicle.current_odometer_km = 50000
         vehicle.save()
-        payment = pay_online(cust, draft(cust, vehicle, days=2).data["reference"])
-        services.payhere_result(payment, succeeded=True, gateway_ref="x", payload={})
+        pay_advance(cust, draft(cust, vehicle, days=2).data["reference"])
         b = Booking.objects.get()
         assert owner.post(f"{ADMIN}{b.pk}/start/", {"odometer_km": 49000}, format="json").status_code == 400
         res = owner.post(f"{ADMIN}{b.pk}/start/", {"odometer_km": 50010}, format="json")
@@ -545,10 +499,10 @@ class TestStaffFlow:
         assert res.data["status"] == "confirmed"
         assert any("+94712223333" == p for p, _ in sms)
 
-    def test_office_payments_cannot_use_gateway_methods(self, owner, cust, vehicle, bs):
+    def test_office_payments_use_office_methods(self, owner, cust, vehicle, bs):
         draft(cust, vehicle)
         b = Booking.objects.get()
-        res = owner.post(f"{ADMIN}{b.pk}/record_payment/", {"kind": "advance", "method": "payhere", "amount_cents": 1}, format="json")
+        res = owner.post(f"{ADMIN}{b.pk}/record_payment/", {"kind": "advance", "method": "bank_slip", "amount_cents": 1}, format="json")
         assert res.status_code == 400
 
     def test_bookings_cannot_be_deleted(self, owner, cust, vehicle, bs):
@@ -575,8 +529,7 @@ class TestStaffFlow:
 
 class TestCancel:
     def paid(self, cust, vehicle, bs, start):
-        payment = pay_online(cust, draft(cust, vehicle, start=start).data["reference"])
-        services.payhere_result(payment, succeeded=True, gateway_ref="x", payload={})
+        pay_advance(cust, draft(cust, vehicle, start=start).data["reference"])
         return Booking.objects.get()
 
     def test_early_cancellation_refunds_advance(self, cust, vehicle, bs, commit, owner):
@@ -609,21 +562,12 @@ class TestCancel:
         Booking.objects.filter(pk=b.pk).update(start_at=at(-1), end_at=at(1))
         assert cust.post(f"{MY}{b.reference}/cancel/").status_code == 400
 
-    def test_cancel_cancels_pending_payments(self, cust, vehicle, bs):
+    def test_staff_cancel_cancels_unchecked_slip(self, owner, cust, vehicle, bs):
         ref = draft(cust, vehicle).data["reference"]
-        payment = pay_online(cust, ref)
-        cust.post(f"{MY}{ref}/cancel/")
+        payment = hold(cust, ref)
+        owner.post(f"{ADMIN}{Booking.objects.get().pk}/cancel/", format="json")
         payment.refresh_from_db()
         assert payment.status == "cancelled"
-
-    def test_payment_for_cancelled_booking_flags_refund(self, api, cust, vehicle, bs):
-        ref = draft(cust, vehicle).data["reference"]
-        payment = pay_online(cust, ref)
-        cust.post(f"{MY}{ref}/cancel/")
-        api.post(NOTIFY, notify_payload(payment, bs))
-        b = Booking.objects.get()
-        assert b.status == "cancelled" and b.needs_attention and b.refund_due_cents == 400000
-
 
 class TestDraftExpiry:
     def run(self):
@@ -647,8 +591,6 @@ class TestDraftExpiry:
     def test_stale_draft_cannot_be_paid_or_edited(self, cust, vehicle, bs):
         ref = draft(cust, vehicle).data["reference"]
         self.age(6)  # the task hasn't run yet
-        res = cust.post(f"{MY}{ref}/pay_online/")
-        assert res.status_code == 400 and "status" in res.data
         res = cust.post(f"{MY}{ref}/bank_slip/", {"slip": slip()}, format="multipart")
         assert res.status_code == 400
         assert not Booking.objects.get().blocks_vehicle
@@ -687,7 +629,7 @@ class TestDraftExpiry:
 class TestCancelRequest:
     def confirmed(self, cust, vehicle, bs, api, start=5):
         ref = draft(cust, vehicle, start=start).data["reference"]
-        api.post(NOTIFY, notify_payload(pay_online(cust, ref), bs))
+        pay_advance(cust, ref)
         b = Booking.objects.get(reference=ref)
         assert b.status == "confirmed" and b.blocks_vehicle
         return b
@@ -719,7 +661,7 @@ class TestCancelRequest:
         assert not b.needs_attention and b.refund_due_cents == b.paid_cents()
 
     def test_late_request_follows_refund_policy(self, cust, owner, vehicle, bs, api):
-        b = self.confirmed(cust, vehicle, bs, api, start=1)  # within free_cancellation_hours
+        b = self.confirmed(cust, vehicle, bs, api, start=1)  # within free_cancellation_days
         cust.post(f"{MY}{b.reference}/cancel/")
         owner.post(f"{ADMIN}{b.pk}/cancel/", format="json")
         b.refresh_from_db()
@@ -741,7 +683,7 @@ class TestCancelRequest:
 class TestAgreement:
     def confirmed(self, cust, vehicle, bs, api):
         ref = draft(cust, vehicle).data["reference"]
-        api.post(NOTIFY, notify_payload(pay_online(cust, ref), bs))
+        pay_advance(cust, ref)
         return Booking.objects.get(reference=ref)
 
     def photo(self, name="agreement.jpg"):
@@ -774,7 +716,7 @@ class TestAgreement:
         b = Booking.objects.get(reference=ref)
         # Not before the booking is confirmed
         assert owner.post(f"{ADMIN}{b.pk}/agreement/", {"agreement": self.photo()}, format="multipart").status_code == 400
-        api.post(NOTIFY, notify_payload(pay_online(cust, ref), bs))
+        pay_advance(cust, ref)
         bad = SimpleUploadedFile("a.exe", b"MZ", content_type="application/octet-stream")
         assert owner.post(f"{ADMIN}{b.pk}/agreement/", {"agreement": bad}, format="multipart").status_code == 400
         too_many = [self.photo(f"{i}.jpg") for i in range(11)]
@@ -786,34 +728,85 @@ class TestAgreement:
         assert b.status == "confirmed"
 
 
+class TestPrivateLink:
+    """Booking needs a login; each booking can still be opened from its private link."""
+
+    URL = "/api/public/bookings/"
+
+    def booked(self, cust, vehicle):
+        ref = draft(cust, vehicle).data["reference"]
+        return ref, Booking.objects.get(reference=ref).guest_key
+
+    def test_booking_needs_login(self, api, vehicle, bs):
+        body = {"vehicle": vehicle.pk, "start_at": iso(at(3)), "end_at": iso(at(5)),
+                "customer_name": "Kamal", "customer_phone": "0779876543"}
+        assert api.post(self.URL, body, format="json", HTTP_X_TENANT="abc").status_code == 401
+        assert api.post(MY, body, format="json", HTTP_X_TENANT="abc").status_code in (401, 403)
+        assert not Booking.objects.exists()
+
+    def test_link_opens_the_booking_only_with_its_key(self, api, cust, vehicle, bs):
+        ref, key = self.booked(cust, vehicle)
+        assert len(key) >= 40
+        assert api.get(f"{self.URL}{ref}/?key={key}", HTTP_X_TENANT="abc").status_code == 200
+        assert api.get(f"{self.URL}{ref}/", HTTP_X_TENANT="abc").status_code == 404
+        assert api.get(f"{self.URL}{ref}/?key={'x' * 43}", HTTP_X_TENANT="abc").status_code == 404
+        assert api.get(self.URL, HTTP_X_TENANT="abc").status_code == 404  # no listing
+
+    def test_slip_and_cancel_through_the_link(self, api, cust, vehicle, bs):
+        ref, key = self.booked(cust, vehicle)
+        res = api.post(f"{self.URL}{ref}/bank_slip/?key={key}", {"slip": slip()}, format="multipart", HTTP_X_TENANT="abc")
+        assert res.status_code == 200 and res.data["status"] == "payment_review"
+        res = api.post(f"{self.URL}{ref}/cancel/?key={key}", HTTP_X_TENANT="abc")
+        assert res.status_code == 200 and res.data["cancel_requested_at"]
+
+    def test_review_through_the_link_after_the_trip(self, api, cust, vehicle, bs):
+        ref, key = self.booked(cust, vehicle)
+        url = f"{self.URL}{ref}/review/?key={key}"
+        assert api.post(url, {"rating": 5}, format="json", HTTP_X_TENANT="abc").status_code == 400  # not finished
+        Booking.objects.filter(reference=ref).update(status="completed")
+        res = api.post(url, {"rating": 5, "comment": "Great"}, format="json", HTTP_X_TENANT="abc")
+        assert res.status_code == 200 and res.data["review"]["rating"] == 5
+
+    def test_every_booking_has_its_own_link(self, owner, cust, vehicle, bs):
+        draft(cust, vehicle)
+        b = Booking.objects.get()
+        from apps.bookings.notify import booking_url
+
+        assert len(b.guest_key) >= 40 and booking_url(b, "en").endswith(f"/en/booking/{b.reference}?key={b.guest_key}")
+
+    def test_confirmation_email_is_a_receipt(self, cust, vehicle, bs, mailoutbox, commit):
+        ref = draft(cust, vehicle).data["reference"]
+        with commit():
+            pay_advance(cust, ref)
+        mail = [m for m in mailoutbox if m.to == ["nimal@example.com"] and ref in m.subject][-1]
+        assert "RECEIPT" in mail.body and "Advance" in mail.body and "Rs 4,000" in mail.body
+        assert "Balance" in mail.body and f"/booking/{ref}?key=" in mail.body
+
+
 def test_busy_periods_hide_customer_details(api, cust, vehicle, bs):
-    pay_online(cust, draft(cust, vehicle).data["reference"])
+    hold(cust, draft(cust, vehicle).data["reference"])
     res = api.get(f"/api/public/vehicles/{vehicle.pk}/busy/", HTTP_X_TENANT="abc")
     assert res.status_code == 200
     assert len(res.data) == 1 and set(res.data[0]) == {"start_at", "end_at"}
 
 
-def test_settings_secret_is_write_only(owner, bs):
-    res = owner.get("/api/booking-settings/")
-    assert "payhere_merchant_secret" not in res.data and res.data["payhere_secret_set"] is True
-    owner.patch("/api/booking-settings/", {"payhere_merchant_secret": "", "advance_percent": 30}, format="json")
+def test_owner_updates_settings(owner, bs):
+    owner.patch("/api/booking-settings/", {"advance_percent": 30}, format="json")
     bs.refresh_from_db()
-    assert bs.payhere_merchant_secret == "test-secret" and bs.advance_percent == 30
+    assert bs.advance_percent == 30
 
 
 def test_public_settings(api, bs):
     res = api.get("/api/public/booking-settings/", HTTP_X_TENANT="abc")
-    assert res.data["payhere_enabled"] is True
     assert res.data["bank_transfer_details"] == "BOC 0012345678"
-    assert "payhere_merchant_secret" not in res.data
+    assert not any("payhere" in k for k in res.data)
 
 
 def test_customer_messages_in_sinhala(api, cust, vehicle, bs, sms, commit):
     cust.user.preferred_language = "si"
     cust.user.save()
-    payment = pay_online(cust, draft(cust, vehicle).data["reference"])
     with commit():
-        api.post(NOTIFY, notify_payload(payment, bs))
+        pay_advance(cust, draft(cust, vehicle).data["reference"])
     assert any("තහවුරුයි" in m for _, m in sms)
     assert any("තහවුරුයි" in e.subject for e in mail.outbox)
 

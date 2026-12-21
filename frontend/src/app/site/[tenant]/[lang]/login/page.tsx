@@ -1,23 +1,25 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { SiteLoginForm } from "@/components/site/account-forms";
 import { PageContainer } from "@/components/site/page-container";
-
-import { PortalLogin } from "@/components/portal-login";
-import { getSite } from "@/lib/server/site";
+import { safeNext } from "@/lib/safe-next";
 import { fill, getDictionary } from "@/lib/i18n";
+import { getSite } from "@/lib/server/site";
+
+export const metadata = { robots: { index: false, follow: false } };
 
 export default function SiteLogin({ params, searchParams }: PageProps<"/site/[tenant]/[lang]/login">) {
   return (
     <PageContainer>
       <Suspense>
-        <Login params={params} searchParams={searchParams} />
+        <Content params={params} searchParams={searchParams} />
       </Suspense>
     </PageContainer>
   );
 }
 
-async function Login({
+async function Content({
   params,
   searchParams,
 }: {
@@ -25,18 +27,9 @@ async function Login({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { tenant, lang } = await params;
-  const raw = (await searchParams).next;
-  // Only allow same-site paths, never an external URL.
-  const next = typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") ? raw : `/${lang}/my/bookings`;
   const site = await getSite(tenant);
   if (!site) notFound();
   const t = getDictionary(lang);
-  return (
-    <PortalLogin
-      title={fill(t.site.loginTitle, { company: site.company.name })}
-      t={t.auth}
-      locale={lang}
-      next={next}
-    />
-  );
+  const q = await searchParams;
+  return <SiteLoginForm lang={lang} t={t} next={safeNext(q.next, lang)} title={fill(t.site.loginTitle, { company: site.company.name })} />;
 }

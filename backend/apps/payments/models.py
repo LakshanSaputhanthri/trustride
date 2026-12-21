@@ -1,5 +1,3 @@
-import uuid
-
 from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -9,6 +7,9 @@ from apps.core.uploads import private_upload
 
 
 def new_order_id() -> str:
+    """Kept only because migration 0001 refers to it (the order_id field is gone)."""
+    import uuid
+
     return uuid.uuid4().hex
 
 
@@ -24,7 +25,6 @@ class Payment(TenantScopedModel):
         REFUND = "refund", _("Refund")
 
     class Method(models.TextChoices):
-        PAYHERE = "payhere", _("Card / online (PayHere)")
         BANK_SLIP = "bank_slip", _("Bank transfer (slip)")
         CASH = "cash", _("Cash")
         CARD = "card", _("Card at office")
@@ -45,9 +45,6 @@ class Payment(TenantScopedModel):
     amount_cents = models.PositiveBigIntegerField()
 
     slip = models.FileField(upload_to=private_upload("payment-slips"), blank=True)
-    order_id = models.CharField(max_length=40, unique=True, default=new_order_id, editable=False)
-    gateway_ref = models.CharField(max_length=100, blank=True)
-    gateway_payload = models.JSONField(default=dict, blank=True)
 
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"

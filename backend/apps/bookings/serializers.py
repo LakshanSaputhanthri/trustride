@@ -1,4 +1,3 @@
-from django.urls import reverse
 from rest_framework import serializers
 
 from apps.accounts.serializers import PhoneField
@@ -54,7 +53,7 @@ class AdminPaymentSerializer(PaymentSerializer):
 
     class Meta(PaymentSerializer.Meta):
         fields = PaymentSerializer.Meta.fields + [
-            "slip_url", "gateway_ref", "recorded_by_name", "reviewed_by_name", "reviewed_at",
+            "slip_url", "recorded_by_name", "reviewed_by_name", "reviewed_at",
         ]
 
     def get_slip_url(self, obj):
@@ -181,6 +180,7 @@ class AgreementFileSerializer(serializers.Serializer):
 class AdminBookingSerializer(_BookingBase):
     customer = serializers.SerializerMethodField()
     agreement_files = serializers.SerializerMethodField()
+    customer_link = serializers.SerializerMethodField()
     driver_name = serializers.SerializerMethodField()
     payments = serializers.SerializerMethodField()
     vehicle_registration = serializers.CharField(source="vehicle.registration_no", read_only=True)
@@ -196,7 +196,7 @@ class AdminBookingSerializer(_BookingBase):
             "start_odometer_km", "end_odometer_km", "hold_until", "needs_attention", "attention_note",
             "submitted_at", "confirmed_at", "started_at", "completed_at", "cancelled_at", "cancel_reason",
             "cancel_requested_at", "cancel_request_reason", "refund_due_cents",
-            "payments", "agreement_files", "created_at",
+            "payments", "agreement_files", "customer_link", "created_at",
         ]
 
     def get_customer(self, obj):
@@ -212,6 +212,12 @@ class AdminBookingSerializer(_BookingBase):
 
     def get_driver_name(self, obj):
         return str(obj.driver) if obj.driver else None
+
+    def get_customer_link(self, obj):
+        """The customer's private link to this booking (customers don't log in)."""
+        from .notify import booking_url
+
+        return booking_url(obj, obj.customer.user.preferred_language or "en")
 
     def get_agreement_files(self, obj):
         return AgreementFileSerializer(obj.agreement_files.all(), many=True, context=self.context).data
@@ -239,35 +245,15 @@ class BookingNotesSerializer(serializers.ModelSerializer):
 
 
 class BookingSettingsSerializer(TenantModelSerializer):
-    payhere_merchant_secret = serializers.CharField(write_only=True, required=False, allow_blank=True)
-    payhere_secret_set = serializers.SerializerMethodField()
-    payhere_notify_url = serializers.SerializerMethodField()
-
     class Meta:
         model = BookingSettings
         exclude = ["id", "company", "created_at", "updated_at"]
 
-    def get_payhere_secret_set(self, obj):
-        return bool(obj.payhere_merchant_secret)
-
-    def get_payhere_notify_url(self, obj):
-        from django.conf import settings
-
-        return f"{settings.API_PUBLIC_URL}{reverse('payhere-notify')}"
-
-    def update(self, instance, validated_data):
-        # An empty secret means "keep the current one"
-        if not validated_data.get("payhere_merchant_secret"):
-            validated_data.pop("payhere_merchant_secret", None)
-        return super().update(instance, validated_data)
-
 
 class PublicBookingSettingsSerializer(serializers.ModelSerializer):
-    payhere_enabled = serializers.BooleanField(source="payhere_ready")
-
     class Meta:
         model = BookingSettings
         fields = [
             "advance_percent", "min_advance_cents", "payment_hold_minutes", "bank_slip_hold_hours",
-            "free_cancellation_hours", "min_lead_hours", "bank_transfer_details", "payhere_enabled",
+            "free_cancellation_days", "min_lead_hours", "bank_transfer_details",
         ]

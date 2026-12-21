@@ -142,6 +142,7 @@ export function BookingDetail({ id }: { id: string }) {
               <dt className="text-zinc-500">{b.licence}</dt>
               <dd>{bk.customer.driving_licence_no || "-"}</dd>
             </dl>
+            <CustomerLink link={bk.customer_link} />
           </Card>
 
           <Card title={b.money}>
@@ -274,6 +275,29 @@ export function BookingDetail({ id }: { id: string }) {
 }
 
 type Act = (path: string, body?: unknown) => Promise<boolean>;
+
+/** The customer's private link to the booking: customers don't log in, so staff can resend it. */
+function CustomerLink({ link }: { link: string }) {
+  const { t } = useAdmin();
+  const b = t.bookings;
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-3 border-t border-zinc-100 pt-3 text-sm">
+      <p className="text-zinc-500">{b.customerLink}</p>
+      <div className="mt-1 flex items-center gap-2">
+        <input readOnly value={link} className="min-w-0 flex-1 truncate rounded border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs" onFocus={(e) => e.target.select()} />
+        <button
+          type="button"
+          className="shrink-0 text-xs font-medium underline"
+          onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true))}
+        >
+          {copied ? b.copied : b.copyLink}
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-zinc-500">{b.customerLinkHint}</p>
+    </div>
+  );
+}
 
 function SlipReview({ paymentId, amount, slipUrl, busy, act }: { paymentId: number; amount: number; slipUrl: string | null; busy: boolean; act: Act }) {
   const { t, openFile } = useAdmin();
